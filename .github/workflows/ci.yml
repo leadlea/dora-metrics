@@ -1,0 +1,36 @@
+name: ci
+# このリポジトリ自身の確認。導入先に写すワークフローは template/ にあり、ここでは動かない。
+#   1. template/ の単体テスト  2. runbook.html が template/ と合っているか  3. GitHub の API を実際に呼ぶ集計の試運転
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  issues: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: 単体テスト（合成データのみ）
+        run: python template/.github/dora/test_dora_metrics.py
+      - name: runbook.html が template/ と合っているか
+        run: python tools/build_runbook.py --check
+      - name: 集計の試運転（このリポジトリの ci.yml をデプロイとみなす）
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python template/.github/dora/dora_metrics.py --deploy-workflow ci.yml \
+            --period "試運転=$(date -u -d '30 days ago' +%F)..$(date -u +%F)" --out smoke.md
+          cat smoke.md >> "$GITHUB_STEP_SUMMARY"

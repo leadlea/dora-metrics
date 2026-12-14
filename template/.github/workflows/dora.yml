@@ -1,0 +1,62 @@
+name: dora
+# DORA の4指標と PR の回数を、GitHub の実績から集計する。毎週月曜 9:17（日本時間）と、手動で実行する。
+# 結果は Actions の Summary に表で出し、集計と素データを artifact に90日残す。デプロイや本番の環境には触れない。
+# 読み方: docs/dora-metrics.md
+on:
+  schedule:
+    - cron: '17 0 * * 1'   # UTC で書く（日本時間の月曜 9:17）。毎時0分は混んで遅れやすいので、17分にしている
+  workflow_dispatch:
+    inputs:
+      since:
+        description: '集計の開始日（YYYY-MM-DD）。空なら変数 DORA_SINCE、それも無ければ90日前'
+        required: false
+      baseline:
+        description: '並べて比べる期間（任意）。名前=[owner/repo:]開始日..終了日'
+        required: false
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  issues: read
+concurrency:
+  group: dora
+  cancel-in-progress: true
+env:
+  # 自分のリポジトリに合わせる値。リポジトリの変数（Settings → Secrets and variables → Actions → Variables）で上書きできる
+  DORA_DEPLOY_WORKFLOW: ${{ vars.DORA_DEPLOY_WORKFLOW || 'deploy.yml' }}   # デプロイするワークフローのファイル名
+  DORA_DEPLOY_PATHS: ${{ vars.DORA_DEPLOY_PATHS }}                         # デプロイを起こすパス（カンマ区切り）。空なら全コミット
+  DORA_BRANCH: ${{ vars.DORA_BRANCH }}                                     # 対象ブランチ。空なら既定ブランチ
+jobs:
+  dora:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: 単体テスト（合成データのみ）
+        run: python .github/dora/test_dora_metrics.py
+      - name: 集計
+        env:
+          GITHUB_TOKEN: ${{ secrets.DORA_TOKEN || secrets.GITHUB_TOKEN }}   # 別のリポジトリを比べるときだけ DORA_TOKEN を登録する
+          SINCE: ${{ inputs.since || vars.DORA_SINCE }}
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          set -euo pipefail
+          today=$(date -u +%F)
+          since=${SINCE:-$(date -u -d '90 days ago' +%F)}
+          args=(--period "対象期間（${since} から）=${since}..${today}"
+                --period "直近4週=$(date -u -d '27 days ago' +%F)..${today}")
+          if [ -n "${BASELINE}" ]; then args=(--period "${BASELINE}" "${args[@]}"); fi
+          mkdir -p dora-out
+          python .github/dora/dora_metrics.py "${args[@]}" \
+            --out dora-out/dora-latest.md --json dora-out/dora-latest.json --dump dora-out/dora-raw.json
+          cat dora-out/dora-latest.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dora-${{ github.run_id }}
+          path: dora-out/
+          retention-days: 90

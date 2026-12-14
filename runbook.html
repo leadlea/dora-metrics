@@ -1,0 +1,1412 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub Actions で DORA の指標を集める Runbook</title>
+<style>
+:root {
+  --ink: #1f2933; --sub: #52606d; --line: #d9e2ec; --bg: #f7f9fb; --card: #ffffff;
+  --accent: #1d4ed8; --accent-bg: #e8efff; --ok: #0f766e; --warn: #b45309; --warn-bg: #fff7e6;
+  --code-bg: #0f172a; --code-ink: #e2e8f0;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; color: var(--ink); background: var(--bg); font: 16px/1.8 "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif; }
+a { color: var(--accent); }
+code, pre { font-family: "SFMono-Regular", Menlo, Consolas, "Noto Sans Mono CJK JP", monospace; }
+:not(pre) > code { background: #eef2f6; border-radius: 4px; padding: 0 .3em; font-size: .92em; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 40px; }
+header.hero { background: linear-gradient(135deg, #0b2a6f, #1d4ed8); color: #fff; padding: 48px 0 40px; }
+header.hero .inner { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+.eyebrow { margin: 0 0 8px; font-size: 13px; letter-spacing: .08em; opacity: .85; }
+header.hero h1 { margin: 0 0 12px; font-size: 32px; line-height: 1.4; }
+header.hero .lead { margin: 0 0 24px; max-width: 760px; font-size: 17px; }
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 0; }
+.meta div { background: rgba(255,255,255,.12); border-radius: 8px; padding: 10px 14px; }
+.meta dt { font-size: 12px; opacity: .8; }
+.meta dd { margin: 0; font-size: 14px; }
+nav.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 32px 0; font-size: 14px; }
+nav.toc p { margin: 0 0 8px; font-weight: 700; color: var(--sub); }
+nav.toc ol { margin: 0; padding-left: 2.1em; }
+nav.toc li { margin: 4px 0; }
+nav.toc a { color: var(--ink); text-decoration: none; }
+nav.toc a:hover { color: var(--accent); }
+main { padding: 32px 0 64px; min-width: 0; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px 32px; margin: 0 0 24px; }
+h2 { margin: 0 0 16px; font-size: 22px; padding-bottom: 8px; border-bottom: 2px solid var(--accent-bg); }
+h3 { margin: 28px 0 8px; font-size: 18px; }
+h4 { margin: 20px 0 6px; font-size: 16px; }
+p { margin: 8px 0; }
+.summary { background: var(--accent-bg); border-left: 4px solid var(--accent); border-radius: 6px; padding: 14px 18px; margin: 12px 0; }
+.note { background: var(--warn-bg); border-left: 4px solid var(--warn); border-radius: 6px; padding: 12px 16px; margin: 12px 0; font-size: 15px; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14.5px; }
+th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+th { background: #f0f4f8; font-weight: 700; }
+td.num { white-space: nowrap; }
+.scroll { overflow-x: auto; }
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 16px 0; }
+.flow .box { flex: 1 1 150px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fbfcfe; font-size: 14px; }
+.flow .box b { display: block; color: var(--accent); margin-bottom: 2px; }
+.flow .arrow { align-self: center; color: var(--sub); font-size: 20px; }
+ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+ol.steps > li { position: relative; padding: 4px 0 20px 52px; border-left: 2px solid var(--line); margin-left: 18px; }
+ol.steps > li:last-child { border-left-color: transparent; }
+ol.steps > li::before { counter-increment: step; content: counter(step); position: absolute; left: -19px; top: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; }
+ol.steps > li > h3 { margin-top: 4px; }
+ul.check { list-style: none; padding-left: 0; }
+ul.check li::before { content: "☐"; margin-right: .5em; color: var(--ok); }
+.code { position: relative; margin: 10px 0 16px; }
+.code .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #1e293b; color: #cbd5e1; border-radius: 8px 8px 0 0; padding: 6px 8px 6px 14px; font-size: 13px; }
+.code .bar .path { font-family: "SFMono-Regular", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.code .bar .tools { display: flex; gap: 6px; flex-shrink: 0; }
+.code pre { margin: 0; background: var(--code-bg); color: var(--code-ink); border-radius: 0 0 8px 8px; padding: 14px 16px; overflow: auto; font-size: 13px; line-height: 1.6; tab-size: 4; }
+.code.file pre { max-height: 420px; }
+.code.file.open pre { max-height: none; }
+button { font: inherit; font-size: 12.5px; border: 1px solid #475569; background: #334155; color: #f1f5f9; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+button:hover { background: #475569; }
+button.done { background: var(--ok); border-color: var(--ok); }
+.filehead { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; margin-top: 28px; }
+.filehead h3 { margin: 0; }
+.tag { font-size: 12px; border-radius: 999px; padding: 1px 10px; background: var(--accent-bg); color: var(--accent); }
+.tag.opt { background: #eef2f6; color: var(--sub); }
+.sample table { font-size: 13.5px; }
+footer { color: var(--sub); font-size: 13px; text-align: center; padding: 0 24px 40px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (max-width: 960px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.toc { position: static; max-height: none; padding: 24px 0 0; }
+  section { padding: 22px 18px; }
+  header.hero h1 { font-size: 26px; }
+}
+@media print {
+  nav.toc, .tools, header.hero .meta { display: none; }
+  .wrap { display: block; }
+  .code.file pre { max-height: none; }
+  section { break-inside: avoid-page; border: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="inner">
+    <p class="eyebrow">RUNBOOK ・ 2026-12-14 版</p>
+    <h1>GitHub Actions で DORA の指標を集める</h1>
+    <p class="lead">GitHub の実績から、DORA の4指標と PR の回数を毎週集計する仕組みを入れる手順です。必要なファイルは6つで、どれもこのページの「コピー」ボタンで写せます。</p>
+    <dl class="meta">
+      <div><dt>読む人</dt><dd>GitHub Actions でデプロイしているチームの、開発リーダーか担当者</dd></div>
+      <div><dt>必要な権限</dt><dd>リポジトリへの書き込みと、Actions の変数の登録（管理者）</dd></div>
+      <div><dt>必要な環境</dt><dd>git、Python 3.9 以上（手元で試すとき）。GitHub CLI（gh）は任意</dd></div>
+      <div><dt>リポジトリ</dt><dd><a href="https://github.com/leadlea/dora-metrics" style="color:#fff">github.com/leadlea/dora-metrics</a>（MIT License）</dd></div>
+    </dl>
+  </div>
+</header>
+
+<div class="wrap">
+<nav class="toc" aria-label="目次">
+  <p>目次</p>
+  <ol>
+    <li><a href="#overview">できること</a></li>
+    <li><a href="#metrics">測る指標</a></li>
+    <li><a href="#how">仕組み</a></li>
+    <li><a href="#steps">導入の手順</a></li>
+    <li><a href="#rules">運用のルール</a></li>
+    <li><a href="#read">結果の読み方</a></li>
+    <li><a href="#compare">前後を比べる</a></li>
+    <li><a href="#limits">限界</a></li>
+    <li><a href="#trouble">うまく動かないとき</a></li>
+    <li><a href="#rollback">元に戻す</a></li>
+    <li><a href="#files">ファイル一式</a></li>
+    <li><a href="#sources">出典</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<section id="overview">
+  <h2>1. この Runbook でできること</h2>
+  <div class="summary">
+    <p>リポジトリにファイルを6つ置き、変数を1つか2つ登録します。すると、毎週月曜の朝に、DORA の4指標と PR の回数が Actions の画面に表で出ます。</p>
+  </div>
+  <ul>
+    <li>集計は読み取りだけです。デプロイや本番の環境には触れません。</li>
+    <li>外部のサービスや、追加のライブラリは使いません。GitHub の REST API と、Python の標準ライブラリだけで動きます。</li>
+    <li>期間を2つ以上並べられるので、AI 開発ツールの導入前と導入後などを比べられます。</li>
+  </ul>
+  <h3>出力の例</h3>
+  <p>次の表は、単体テストの合成データで出した例です（架空の値）。実際の画面では、2つの期間（対象期間と直近4週）が列に並びます。</p>
+  <div class="sample scroll"><table><thead><tr><th>指標</th><th>前半</th><th>後半</th></tr></thead><tbody><tr><td>デプロイ頻度（成功・回）</td><td>2</td><td>1</td></tr><tr><td>　週あたり</td><td>2.0</td><td>1.0</td></tr><tr><td>変更のリードタイム（中央値）</td><td>2.8 時間（n=2）</td><td>2.5 時間（n=1）</td></tr><tr><td>　p90</td><td>4.3 時間</td><td>2.5 時間</td></tr><tr><td>変更失敗率（取り消し・ホットフィックスの PR ÷ 成功デプロイ）</td><td>100.0%（2／2）</td><td>0.0%（0／1）</td></tr><tr><td>　参考：デプロイの失敗率</td><td>33.3%（失敗 1）</td><td>0.0%（失敗 0）</td></tr><tr><td>　参考：取り消し・ホットフィックスのコミット</td><td>1</td><td>0</td></tr><tr><td>復旧時間（取り消し・ホットフィックス・中央値）</td><td>4.0 日（n=2）</td><td>―（n=0）</td></tr><tr><td>　参考：デプロイの失敗から次の成功まで</td><td>2.3 時間（n=1）</td><td>―（n=0）</td></tr><tr><td>PR 作成数</td><td>2</td><td>1</td></tr><tr><td>PR マージ数</td><td>3（週 3.0）</td><td>0（週 0.0）</td></tr><tr><td>　マージまでの時間（中央値）</td><td>24.0 時間</td><td>―</td></tr><tr><td>　最初のレビューまで（中央値）</td><td>6.0 時間（n=1）</td><td>2.0 時間（n=1）</td></tr><tr><td>対象ブランチへのコミット数</td><td>2</td><td>2</td></tr><tr><td>　PR を通さない直接コミットの割合</td><td>50.0%（確認 2）</td><td>50.0%（確認 2）</td></tr><tr><td>Issue 起票／完了</td><td>2／1</td><td>0／0</td></tr></tbody></table>
+<table><thead><tr><th>期間の補足</th><th>前半</th><th>後半</th></tr></thead><tbody><tr><td>リポジトリ・ブランチ</td><td>o/r・main</td><td>o/r・main</td></tr><tr><td>デプロイのワークフロー</td><td>deploy.yml</td><td>deploy.yml</td></tr><tr><td>日数</td><td>7.0日</td><td>7.0日</td></tr></tbody></table></div>
+</section>
+
+<section id="metrics">
+  <h2>2. 測る指標</h2>
+  <p>DORA は、ソフトウェアの届け方の成果を測る指標を定めています（DORA は DevOps Research and Assessment の略）。このツールは、そのうちの4つを GitHub の記録から近似します。</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>指標</th><th>DORA での意味（要約）</th><th>このツールでの測り方</th></tr></thead>
+    <tbody>
+      <tr><td>デプロイ頻度</td><td>一定の期間に、本番へデプロイした回数</td><td>デプロイのワークフローが成功した回数。週あたりの回数も出す</td></tr>
+      <tr><td>変更のリードタイム</td><td>変更をコミットしてから、本番で動くまでの時間</td><td>デプロイ対象のコミットの時刻から、その後で最初に成功したデプロイが終わるまで。中央値と p90</td></tr>
+      <tr><td>変更失敗率</td><td>デプロイのうち、取り消しやホットフィックスなど、すぐに手当てが要った割合</td><td>取り消し・ホットフィックスの PR のマージ数 ÷ 成功したデプロイの回数</td></tr>
+      <tr><td>失敗したデプロイからの復旧時間</td><td>手当てが要ったデプロイから、回復するまでの時間</td><td>取り消し・ホットフィックスの PR を作ってから、マージ後の最初の成功デプロイが終わるまで。中央値</td></tr>
+      <tr><td>PR と Issue（補助）</td><td>―</td><td>PR の作成数、マージ数、マージまでの時間、最初のレビューまでの時間、直接コミットの割合、Issue の起票数と完了数</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>参考の値として、デプロイのワークフローの失敗率と、失敗から次の成功までの時間も出します。これはパイプラインの安定性を表す値なので、本番の障害とは分けて読みます。</li>
+    <li>DORA は 2023 年に、復旧時間の定義を「デプロイが原因の障害からの復旧」に絞りました。2024 年には、5つ目の指標「デプロイのやり直し率」を加えています。</li>
+    <li>このツールは、やり直し率を別には出しません。近い値として、取り消し・ホットフィックスの数を見ます。</li>
+  </ul>
+</section>
+
+<section id="how">
+  <h2>3. 仕組み</h2>
+  <div class="flow" role="img" aria-label="毎週月曜に dora.yml が動き、dora_metrics.py が GitHub の API から記録を読み、Summary と artifact に結果を出す">
+    <div class="box"><b>きっかけ</b>毎週月曜 9:17（日本時間）か、手動の実行</div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="box"><b>dora.yml</b>単体テストを流してから、集計を呼ぶ</div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="box"><b>dora_metrics.py</b>GitHub の REST API から、デプロイの実行、PR、コミット、Issue を読む</div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="box"><b>出力</b>Summary に表を出す。集計の JSON と素データを artifact に90日残す</div>
+  </div>
+  <p>集計に使う記録は、GitHub の上にあるものだけです。そのため、チームが PR を通し、取り消しやホットフィックスに目印を付けることが前提になります（<a href="#rules">5. 運用のルール</a>）。</p>
+</section>
+
+<section id="steps">
+  <h2>4. 導入の手順</h2>
+  <ol class="steps">
+
+    <li>
+      <h3>設定する値を決める</h3>
+      <p>リポジトリの <code>.github/workflows/</code> を開き、デプロイを行うワークフローのファイル名を確かめます。既定値のままでよい項目は、登録しません。</p>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>名前</th><th>種類</th><th>意味</th><th>既定値</th></tr></thead>
+        <tbody>
+          <tr><td><code>DORA_DEPLOY_WORKFLOW</code></td><td class="num">変数</td><td>デプロイのワークフローのファイル名</td><td><code>deploy.yml</code></td></tr>
+          <tr><td><code>DORA_DEPLOY_PATHS</code></td><td class="num">変数</td><td>デプロイを起こすパス（カンマ区切り）。デプロイの <code>on.push.paths</code> と同じにする</td><td>空（全コミット）</td></tr>
+          <tr><td><code>DORA_BRANCH</code></td><td class="num">変数</td><td>対象のブランチ</td><td>既定ブランチ</td></tr>
+          <tr><td><code>DORA_SINCE</code></td><td class="num">変数</td><td>集計の開始日（YYYY-MM-DD）</td><td>90日前</td></tr>
+          <tr><td><code>DORA_TOKEN</code></td><td class="num">シークレット</td><td>別のリポジトリの期間を比べるときのトークン。読み取りの権限だけを付ける</td><td>無し（<code>GITHUB_TOKEN</code> を使う）</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </li>
+
+    <li>
+      <h3>作業ブランチを作る</h3>
+      <div class="code"><div class="bar"><span class="path">ターミナル（導入先のリポジトリのルートで）</span><span class="tools"><button type="button" data-copy="cmd-branch">コピー</button></span></div><pre><code id="cmd-branch">git switch main
+git pull
+git switch -c feat/dora-metrics
+</code></pre></div>
+    </li>
+
+    <li>
+      <h3>ファイルを置く</h3>
+      <p>次の6つを、表のパスに置きます。方法は2つあり、どちらでも同じファイルが置かれます。</p>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>パス</th><th>役割</th><th>必須か</th></tr></thead>
+        <tbody>
+          <tr><td><a href="#file-workflow"><code>.github/workflows/dora.yml</code></a></td><td>毎週の集計を動かすワークフロー</td><td>必須</td></tr>
+          <tr><td><a href="#file-metrics"><code>.github/dora/dora_metrics.py</code></a></td><td>集計のスクリプト</td><td>必須</td></tr>
+          <tr><td><a href="#file-test"><code>.github/dora/test_dora_metrics.py</code></a></td><td>集計の単体テスト。ワークフローが毎回流す</td><td>必須</td></tr>
+          <tr><td><a href="#file-pr"><code>.github/pull_request_template.md</code></a></td><td>PR の種別と戻す手順を書く欄</td><td>推奨</td></tr>
+          <tr><td><a href="#file-docs"><code>docs/dora-metrics.md</code></a></td><td>チーム向けの、測り方と読み方の説明</td><td>推奨</td></tr>
+          <tr><td><a href="#file-steering"><code>.kiro/steering/dora-metrics.md</code></a></td><td>記録の残し方のルール。Kiro のエージェントも従う</td><td>Kiro を使うとき</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <h4>方法1: 公開リポジトリから写す</h4>
+      <p><code>template/</code> の中身を、そのまま導入先のルートに写します。<code>-n</code> を付けるので、同じ名前のファイルが既にあれば上書きしません。そのときの終了コードは 1 になりますが、ほかのファイルは写されます。写した結果は <code>git status</code> で確かめます。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル（導入先のリポジトリのルートで）</span><span class="tools"><button type="button" data-copy="cmd-clone">コピー</button></span></div><pre><code id="cmd-clone">git clone --depth 1 https://github.com/leadlea/dora-metrics.git /tmp/dora-metrics
+cp -Rn /tmp/dora-metrics/template/. .
+git status --short
+</code></pre></div>
+      <h4>方法2: このページから1つずつ写す</h4>
+      <p>フォルダを作ってから、<a href="#files">11. ファイル一式</a>の「コピー」ボタンで1つずつ写します。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル（導入先のリポジトリのルートで）</span><span class="tools"><button type="button" data-copy="cmd-mkdir">コピー</button></span></div><pre><code id="cmd-mkdir">mkdir -p .github/workflows .github/dora docs .kiro/steering
+</code></pre></div>
+      <p class="note">PR のテンプレートが既にあるときは、上書きしません。「種別」の欄の、取り消しとホットフィックスの2行だけを足します。Kiro を使わないときは、<code>.kiro/</code> を置かなくてかまいません。</p>
+    </li>
+
+    <li>
+      <h3>手元で単体テストを流す</h3>
+      <p>合成データだけを使うので、トークンは要りません。最後の行に <code>OK</code> が出れば通っています。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル</span><span class="tools"><button type="button" data-copy="cmd-test">コピー</button></span></div><pre><code id="cmd-test">python3 .github/dora/test_dora_metrics.py
+</code></pre></div>
+    </li>
+
+    <li>
+      <h3>手元で実データを集計する（任意）</h3>
+      <p>マージの前に、設定が合っているかを確かめられます。<code>OWNER/REPO</code> と日付は、自分のものに直します。トークンは、画面に出さずに読み込みます。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル（GitHub CLI を使う場合）</span><span class="tools"><button type="button" data-copy="cmd-local-gh">コピー</button></span></div><pre><code id="cmd-local-gh">export GH_TOKEN="$(gh auth token)"
+python3 .github/dora/dora_metrics.py --repo OWNER/REPO --deploy-workflow deploy.yml --period "試し=2026-11-16..2026-12-14"
+unset GH_TOKEN
+</code></pre></div>
+      <div class="code"><div class="bar"><span class="path">ターミナル（GitHub CLI を使わない場合。入力は表示されない）</span><span class="tools"><button type="button" data-copy="cmd-local-pat">コピー</button></span></div><pre><code id="cmd-local-pat">read -rs GH_TOKEN
+export GH_TOKEN
+python3 .github/dora/dora_metrics.py --repo OWNER/REPO --deploy-workflow deploy.yml --period "試し=2026-11-16..2026-12-14"
+unset GH_TOKEN
+</code></pre></div>
+      <p>個人のトークンを使うときは、fine-grained personal access token を選び、対象のリポジトリだけに絞ります。権限は Actions、Contents、Issues、Pull requests の読み取りだけを付けます。</p>
+    </li>
+
+    <li>
+      <h3>リポジトリの変数を登録する</h3>
+      <p>画面では Settings、Secrets and variables、Actions、Variables の順に開きます。GitHub CLI なら、次のように登録します。値は手順1で決めたものに直します。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル（要るものだけを実行する）</span><span class="tools"><button type="button" data-copy="cmd-vars">コピー</button></span></div><pre><code id="cmd-vars">gh variable set DORA_DEPLOY_WORKFLOW --body "deploy.yml"
+gh variable set DORA_DEPLOY_PATHS --body "src,infra"
+gh variable set DORA_SINCE --body "2026-10-01"
+</code></pre></div>
+    </li>
+
+    <li>
+      <h3>PR を作ってマージする</h3>
+      <p>手動の実行と週ごとの実行は、ワークフローが既定ブランチに入ってから動きます。先にマージします。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル</span><span class="tools"><button type="button" data-copy="cmd-pr">コピー</button></span></div><pre><code id="cmd-pr">git add .github/workflows/dora.yml .github/dora/dora_metrics.py .github/dora/test_dora_metrics.py
+git add .github/pull_request_template.md docs/dora-metrics.md .kiro/steering/dora-metrics.md
+git commit -m "feat: DORA の指標を毎週集計するワークフローを追加する"
+git push -u origin feat/dora-metrics
+gh pr create --fill
+</code></pre></div>
+    </li>
+
+    <li>
+      <h3>手動で実行し、結果を確かめる</h3>
+      <p>画面では Actions、<code>dora</code>、Run workflow の順に押します。GitHub CLI なら次のとおりです。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル</span><span class="tools"><button type="button" data-copy="cmd-run">コピー</button></span></div><pre><code id="cmd-run">gh workflow run dora.yml
+gh run list --workflow dora.yml --limit 1
+</code></pre></div>
+      <h4>確かめること</h4>
+      <ul class="check">
+        <li>「単体テスト（合成データのみ）」の手順が成功している。</li>
+        <li>実行の Summary に表が出ている。デプロイがあった期間なら、デプロイ頻度が 0 ではない。</li>
+        <li>表の下の「デプロイのワークフロー」が、自分のファイル名になっている。</li>
+        <li>同じ画面の Artifacts に <code>dora-&lt;番号&gt;</code> がある。</li>
+        <li>翌週の月曜に、自動の実行が1件増えている。</li>
+      </ul>
+    </li>
+  </ol>
+</section>
+
+<section id="rules">
+  <h2>5. 運用のルール</h2>
+  <p>集計に使うのは、GitHub の記録だけです。次の3つを守らないと、指標が 0 や空欄になります。全文は <a href="#file-steering"><code>.kiro/steering/dora-metrics.md</code></a> にあります。</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>ルール</th><th>守らないと起きること</th></tr></thead>
+    <tbody>
+      <tr><td>変更は PR を通してマージする。既定ブランチへの直接 push は、文書の軽い修正に限る</td><td>PR の指標が 0 になる。直接コミットの割合が 100% のままになる</td></tr>
+      <tr><td>取り消しの PR はタイトルを <code>revert:</code> で始め、ホットフィックスは <code>hotfix</code> で始める。同じ名前のラベルも付ける</td><td>変更失敗率が 0% のままになり、復旧時間も出ない</td></tr>
+      <tr><td>失敗したデプロイの実行を消さず、再実行で上書きしない</td><td>参考の値（デプロイの失敗率）から失敗が消える</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>GitHub の Revert ボタンが作る PR は、タイトルが <code>Revert "…"</code> になるので、そのまま数えられます。Kiro を使わないチームは、同じ内容を <code>CONTRIBUTING.md</code> か <code>AGENTS.md</code> に書きます。</p>
+  <p class="note">指標は、チームの流れのどこで止まっているかを見つけるために使います。個人の評価には使いません。評価に使うと、PR を細かく割るなど、数字だけを良くする動きが起きます。</p>
+</section>
+
+<section id="read">
+  <h2>6. 結果の読み方</h2>
+  <p>見る場所は、Actions、<code>dora</code>、各実行の Summary です。</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>指標</th><th>良い方向</th><th>悪くなっているサイン</th></tr></thead>
+    <tbody>
+      <tr><td>デプロイ頻度</td><td>増える</td><td>0 回の週が数週続く（変更が溜まっている）</td></tr>
+      <tr><td>リードタイム</td><td>短くなる</td><td>p90 だけが伸びる（一部の変更が止まっている）</td></tr>
+      <tr><td>変更失敗率</td><td>下がる</td><td>2週続けて上がる</td></tr>
+      <tr><td>復旧時間</td><td>短くなる</td><td>取り消し・ホットフィックスの PR が長く開いたままになる</td></tr>
+      <tr><td>マージまでの時間、最初のレビューまでの時間</td><td>短くなる</td><td>レビューを待つ時間が2営業日を超える</td></tr>
+      <tr><td>直接コミットの割合</td><td>下がる</td><td>100% のまま変わらない</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>見る順番</h3>
+  <ol>
+    <li>件数（n）を見る。n が 5 未満の中央値は、参考にとどめる。</li>
+    <li>変更失敗率と復旧時間を見る。これは安定性の指標である。</li>
+    <li>デプロイ頻度とリードタイムを見る。速さが上がったときに、失敗率も上がっていないかを確かめる。</li>
+  </ol>
+</section>
+
+<section id="compare">
+  <h2>7. 前後を比べる</h2>
+  <p>手動で実行するときに、<code>baseline</code> に比べたい期間を入れます。表に、その期間の列が加わります。</p>
+  <div class="code"><div class="bar"><span class="path">ターミナル（同じリポジトリの過去の期間と比べる）</span><span class="tools"><button type="button" data-copy="cmd-baseline">コピー</button></span></div><pre><code id="cmd-baseline">gh workflow run dora.yml -f since=2026-10-01 -f baseline="導入前=2026-04-01..2026-09-30"
+</code></pre></div>
+  <ul>
+    <li>別のリポジトリの期間は、<code>導入前=OWNER/REPO:2026-04-01..2026-09-30</code> と書きます。</li>
+    <li>別のリポジトリを読むには、シークレット <code>DORA_TOKEN</code> に、そのリポジトリを読めるトークンを登録します。<code>GITHUB_TOKEN</code> は、自分のリポジトリしか読めません。</li>
+    <li>導入前の記録が無いときは、導入後の月ごとの推移で変化を見ます。</li>
+  </ul>
+</section>
+
+<section id="limits">
+  <h2>8. 限界</h2>
+  <ul>
+    <li>リードタイムは近似です。コミットの時刻の後で最初に成功したデプロイを、そのコミットのデプロイとみなします。コミットの祖先関係は見ません。</li>
+    <li>デプロイの完了時刻には、実行の <code>updated_at</code> を使います。この値は、完了した後に変わることがあります。そのため、開始から6時間を超えるときは、ジョブの記録から完了時刻を取り直します。取り直せないときは、開始時刻で代えます。</li>
+    <li>変更失敗率と復旧時間は、PR の目印だけから数えます。目印の無い失敗は数えられません。</li>
+    <li>復旧時間は、手当ての PR を作った時刻から数えます。障害に気づくまでの時間は含みません。</li>
+    <li>タグや release で動くデプロイは、ブランチで絞り込むと数えられません。この場合は、デプロイを既定ブランチへの push で動かすか、スクリプトを直します。</li>
+    <li>デプロイが月に数回の期間は、中央値のばらつきが大きくなります。表には n を併記しています。</li>
+    <li>期間の日付は UTC で区切ります。</li>
+    <li><code>GITHUB_TOKEN</code> で API を呼べるのは、1つのリポジトリにつき1時間に1,000回までです（GitHub Enterprise Cloud では15,000回）。補助の問い合わせは、種類ごとに300件までにしています。対象は、PR のレビュー、コミットと PR の対応、実行の完了時刻の3つです。</li>
+  </ul>
+</section>
+
+<section id="trouble">
+  <h2>9. うまく動かないとき</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>症状</th><th>原因</th><th>直し方</th></tr></thead>
+    <tbody>
+      <tr><td><code>GitHub API エラー 404</code> で、URL が <code>/actions/workflows/…/runs</code></td><td>デプロイのワークフローのファイル名が違う</td><td>変数 <code>DORA_DEPLOY_WORKFLOW</code> を、<code>.github/workflows/</code> にあるファイル名に直す</td></tr>
+      <tr><td><code>GitHub API エラー 403</code> で、<code>Resource not accessible by integration</code></td><td>トークンの権限が足りない</td><td><code>dora.yml</code> の <code>permissions</code> が4つとも <code>read</code> かを確かめる。組織の設定で Actions の権限が絞られていないかを確かめる</td></tr>
+      <tr><td>403 か 429 で、<code>rate limit</code> と出る</td><td>API の回数制限に達した</td><td>期間を短くする。<code>--max-lookups</code> を下げる。<code>DORA_TOKEN</code> に GitHub App のトークンを登録する</td></tr>
+      <tr><td>デプロイ頻度がいつも 0</td><td>ブランチが違う。または、デプロイがタグや release で動いている</td><td>変数 <code>DORA_BRANCH</code> を確かめる。タグで動く場合は「8. 限界」を見る</td></tr>
+      <tr><td>PR の指標がいつも 0</td><td>PR を使わずに直接 push している</td><td>「5. 運用のルール」の1つ目を始める</td></tr>
+      <tr><td>変更失敗率がいつも 0%</td><td>取り消し・ホットフィックスに目印が付いていない</td><td>「5. 運用のルール」の2つ目を始める</td></tr>
+      <tr><td>週ごとの実行が始まらない</td><td>ワークフローが既定ブランチに無い。公開リポジトリで60日間動きが無く、スケジュールが止まった</td><td>既定ブランチにマージする。Actions の画面で <code>dora</code> を開き、有効に戻す</td></tr>
+      <tr><td>実行が月曜 9:17 より遅れる</td><td>GitHub が混んでいると、スケジュールの実行は遅れる</td><td>そのまま待つ。急ぐときは手動で実行する</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="rollback">
+  <h2>10. 元に戻す</h2>
+  <p>集計は読み取りだけなので、止めても、リポジトリのデータは変わりません。artifact は90日で消えます。</p>
+  <div class="code"><div class="bar"><span class="path">ターミナル（一時的に止める）</span><span class="tools"><button type="button" data-copy="cmd-disable">コピー</button></span></div><pre><code id="cmd-disable">gh workflow disable dora.yml
+</code></pre></div>
+  <p>完全に外すときは、導入の PR を GitHub の Revert ボタンで取り消します。変数は、Settings の Variables の画面で消します。</p>
+</section>
+
+<section id="files">
+  <h2>11. ファイル一式</h2>
+  <p>どれも、リポジトリのルートから見たパスに置きます。長いファイルは途中までしか表示しませんが、「コピー」では全体を写します。</p>
+
+  <div class="filehead" id="file-workflow"><h3>.github/workflows/dora.yml</h3><span class="tag">必須</span><span class="tag opt">62 行</span></div>
+  <p>毎週月曜と手動で、単体テストと集計を流します。<code>env</code> の3行が、リポジトリの変数を読む場所です。</p>
+  <div class="code file"><div class="bar"><span class="path">.github/workflows/dora.yml</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-workflow">コピー</button></span></div><pre><code id="f-workflow">name: dora
+# DORA の4指標と PR の回数を、GitHub の実績から集計する。毎週月曜 9:17（日本時間）と、手動で実行する。
+# 結果は Actions の Summary に表で出し、集計と素データを artifact に90日残す。デプロイや本番の環境には触れない。
+# 読み方: docs/dora-metrics.md
+on:
+  schedule:
+    - cron: '17 0 * * 1'   # UTC で書く（日本時間の月曜 9:17）。毎時0分は混んで遅れやすいので、17分にしている
+  workflow_dispatch:
+    inputs:
+      since:
+        description: '集計の開始日（YYYY-MM-DD）。空なら変数 DORA_SINCE、それも無ければ90日前'
+        required: false
+      baseline:
+        description: '並べて比べる期間（任意）。名前=[owner/repo:]開始日..終了日'
+        required: false
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  issues: read
+concurrency:
+  group: dora
+  cancel-in-progress: true
+env:
+  # 自分のリポジトリに合わせる値。リポジトリの変数（Settings → Secrets and variables → Actions → Variables）で上書きできる
+  DORA_DEPLOY_WORKFLOW: ${{ vars.DORA_DEPLOY_WORKFLOW || 'deploy.yml' }}   # デプロイするワークフローのファイル名
+  DORA_DEPLOY_PATHS: ${{ vars.DORA_DEPLOY_PATHS }}                         # デプロイを起こすパス（カンマ区切り）。空なら全コミット
+  DORA_BRANCH: ${{ vars.DORA_BRANCH }}                                     # 対象ブランチ。空なら既定ブランチ
+jobs:
+  dora:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: 単体テスト（合成データのみ）
+        run: python .github/dora/test_dora_metrics.py
+      - name: 集計
+        env:
+          GITHUB_TOKEN: ${{ secrets.DORA_TOKEN || secrets.GITHUB_TOKEN }}   # 別のリポジトリを比べるときだけ DORA_TOKEN を登録する
+          SINCE: ${{ inputs.since || vars.DORA_SINCE }}
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          set -euo pipefail
+          today=$(date -u +%F)
+          since=${SINCE:-$(date -u -d '90 days ago' +%F)}
+          args=(--period "対象期間（${since} から）=${since}..${today}"
+                --period "直近4週=$(date -u -d '27 days ago' +%F)..${today}")
+          if [ -n "${BASELINE}" ]; then args=(--period "${BASELINE}" "${args[@]}"); fi
+          mkdir -p dora-out
+          python .github/dora/dora_metrics.py "${args[@]}" \
+            --out dora-out/dora-latest.md --json dora-out/dora-latest.json --dump dora-out/dora-raw.json
+          cat dora-out/dora-latest.md &gt;&gt; "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dora-${{ github.run_id }}
+          path: dora-out/
+          retention-days: 90
+</code></pre></div>
+
+  <div class="filehead" id="file-metrics"><h3>.github/dora/dora_metrics.py</h3><span class="tag">必須</span><span class="tag opt">434 行</span></div>
+  <p>GitHub の REST API から記録を読み、指標を計算して、Markdown と JSON に書き出します。</p>
+  <div class="code file"><div class="bar"><span class="path">.github/dora/dora_metrics.py</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-metrics">コピー</button></span></div><pre><code id="f-metrics">#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+GitHub の実績から、DORA の4指標と PR の回数を集計する。期間を複数指定すると、前後を並べて比べられる。
+
+  デプロイ    DORA_DEPLOY_WORKFLOW（既定 deploy.yml）が、対象ブランチで実行されたもの
+  4指標
+    デプロイ頻度        期間内に成功したデプロイの回数と、週あたりの回数
+    変更のリードタイム  デプロイ対象のコミットの時刻から、その後で最初に成功したデプロイが終わるまで（中央値・p90）
+    変更失敗率          取り消し・ホットフィックスの PR のマージ数 ÷ 成功したデプロイの回数
+                        参考として、失敗したデプロイ ÷（成功＋失敗）も出す
+    復旧時間            取り消し・ホットフィックスの PR を作ってから、マージ後の最初の成功デプロイが終わるまで（中央値）
+                        参考として、失敗したデプロイの開始から、次の成功デプロイが終わるまでも出す
+  PR・Issue（流れを見る補助の指標）
+    PR の作成数・マージ数・マージまでの時間・最初のレビューまでの時間・PR を通さない直接コミットの割合・Issue の起票数と完了数
+
+  GitHub の REST API だけを使う（Python 3.9 以上・標準ライブラリのみ）。
+  トークンは環境変数 GITHUB_TOKEN か GH_TOKEN から読む（Actions では自動で渡る）。
+  トークンが無いと、公開リポジトリだけを1時間に60回まで読める。
+
+  設定（引数が優先。引数が無ければ環境変数を使う）
+    --deploy-workflow  DORA_DEPLOY_WORKFLOW  デプロイのワークフローのファイル名（既定 deploy.yml）
+    --deploy-path      DORA_DEPLOY_PATHS     デプロイを起こすパス（環境変数はカンマ区切り）。空なら対象ブランチの全コミットを数える
+    --branch           DORA_BRANCH           対象ブランチ。空ならリポジトリの既定ブランチ
+  期間の書き方        名前=[owner/repo:]開始日..終了日（日付は UTC）  例）導入後=2026-10-01..2026-12-31
+
+  近似と限界
+    リードタイムは「コミット時刻の後で最初に成功したデプロイ」で近似する（コミットの祖先関係は見ない）。
+    デプロイの完了時刻は、実行の updated_at を使う。開始から6時間を超えるときは、ジョブの記録から取り直す。
+    変更失敗率と復旧時間は、PR のタイトルとラベルの目印（revert・hotfix）から数える。目印の無い失敗は数えられない。
+
+実行例（リポジトリのルートで）
+  python3 .github/dora/dora_metrics.py --repo owner/repo --period 直近90日=2026-09-16..2026-12-14
+  python3 .github/dora/dora_metrics.py --repo owner/repo --period 前=2026-07-01..2026-09-30 --period 後=2026-10-01..2026-12-31
+  python3 .github/dora/dora_metrics.py --load dora-raw.json --period 前=2026-07-01..2026-09-30   # 保存した素データから再集計する
+"""
+import argparse
+import json
+import os
+import statistics
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+API = os.environ.get('GITHUB_API_URL', 'https://api.github.com')   # GitHub Enterprise Server では Actions が自動で設定する
+MARKS = ('revert', 'hotfix')   # 取り消し・ホットフィックスの目印（タイトルの先頭か、ラベル）
+DEFAULT_MAX_LOOKUPS = 300      # PR ごと・コミットごと・実行ごとの補助の問い合わせの上限（API の回数制限を守るため）
+JOB_MAX_HOURS = 6              # GitHub ホストのランナーでは、ジョブは6時間で打ち切られる
+
+
+# ---------------------------------------------------------------- 時刻
+def parse_ts(s):
+    """GitHub の ISO 8601（末尾 Z）を aware datetime にする（Python 3.9 の fromisoformat は Z を読めない）"""
+    if not s:
+        return None
+    return datetime.fromisoformat(s.replace('Z', '+00:00'))
+
+
+def iso(dt):
+    return dt.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def hours(a, b):
+    return (b - a).total_seconds() / 3600.0
+
+
+def median(xs):
+    return statistics.median(xs) if xs else None
+
+
+def p90(xs):
+    if not xs:
+        return None
+    xs = sorted(xs)
+    k = max(0, min(len(xs) - 1, int(round(0.9 * (len(xs) - 1)))))
+    return xs[k]
+
+
+def parse_period(spec, default_repo):
+    """'名前=[owner/repo:]開始..終了' を (名前, repo, 開始, 終了) にする。終了はその日の終わり（UTC）"""
+    name, _, rest = spec.partition('=')
+    if not rest or '..' not in rest:
+        raise ValueError(f'--period は 名前=開始日..終了日 の形で指定してください: {spec}')
+    repo = default_repo
+    if ':' in rest:
+        repo, _, rest = rest.partition(':')
+    a, _, b = rest.partition('..')
+    start = datetime.fromisoformat(a.strip()).replace(tzinfo=timezone.utc)
+    end = datetime.fromisoformat(b.strip()).replace(tzinfo=timezone.utc) + timedelta(days=1) - timedelta(seconds=1)
+    if end &lt; start:
+        raise ValueError(f'終了日が開始日より前です: {spec}')
+    return name.strip(), repo, start, end
+
+
+def split_paths(s):
+    """'infra, src/app/' を ['infra', 'src/app'] にする"""
+    return [p.strip().strip('/') for p in (s or '').split(',') if p.strip().strip('/')]
+
+
+# ---------------------------------------------------------------- GitHub API
+class Client:
+    RETRY_WAIT = (2, 5, 10)   # 5xx・429 のときに待つ秒数（3回まで再試行する）
+    HINTS = {
+        401: 'トークンが無効です。',
+        403: '権限が足りないか、API の回数制限に達しました。ワークフローの permissions とトークンを確かめてください。',
+        404: 'リポジトリ名か、デプロイのワークフローのファイル名（DORA_DEPLOY_WORKFLOW）を確かめてください。',
+    }
+
+    def __init__(self, token):
+        self.token = token
+        self.calls = 0
+
+    def get(self, path, params=None, soft=False):
+        """GET する。5xx・429 は待って再試行する。soft=True なら、最後まで失敗しても None を返す（件ごとの補助の問い合わせ用）"""
+        url = API + path + ('?' + urllib.parse.urlencode(params) if params else '')
+        req = urllib.request.Request(url, headers={
+            'Accept': 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+            'User-Agent': 'dora-metrics',
+            **({'Authorization': f'Bearer {self.token}'} if self.token else {}),
+        })
+        for wait in list(self.RETRY_WAIT) + [None]:
+            self.calls += 1
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    return json.load(r)
+            except urllib.error.HTTPError as e:
+                if (e.code &gt;= 500 or e.code == 429) and wait is not None:
+                    time.sleep(wait)
+                    continue
+                if soft:
+                    print(f'警告: 取得できなかったので、除いて続けます（{e.code}）: {url}', file=sys.stderr)
+                    return None
+                body = e.read().decode('utf-8', 'replace')[:300]
+                raise SystemExit(f'GitHub API エラー {e.code}: {url}\n{self.HINTS.get(e.code, "")}\n{body}')
+
+    def pages(self, path, params, key=None, limit=20):
+        """100件ずつ順に返す。呼び出し側が途中で止めると、残りのページは取りに行かない"""
+        for page in range(1, limit + 1):
+            data = self.get(path, {**params, 'per_page': 100, 'page': page})
+            items = data[key] if key else data
+            yield from items
+            if len(items) &lt; 100:
+                return
+
+
+def fetch(client, repo, start, end, workflow='deploy.yml', paths=(), branch=None, max_lookups=DEFAULT_MAX_LOOKUPS):
+    """repo の start〜end の素データを集める。集計に要る項目だけを残す"""
+    s, e = iso(start), iso(end)
+    branch = branch or client.get(f'/repos/{repo}')['default_branch']
+    # 失敗から復旧までの組を作るため、デプロイは期間の終わりの14日後まで見る
+    e_ext = iso(end + timedelta(days=14))
+    runs = [{k: r.get(k) for k in ('id', 'conclusion', 'created_at', 'run_started_at', 'updated_at', 'head_sha', 'event')}
+            for r in client.pages(f'/repos/{repo}/actions/workflows/{urllib.parse.quote(workflow)}/runs',
+                                  {'branch': branch, 'status': 'completed', 'created': f'{s}..{e_ext}'},
+                                  key='workflow_runs')]
+    # 実行の updated_at は、完了した後にも変わることがある（数か月前の実行が、最近の日付になっている例がある）。
+    # 開始から JOB_MAX_HOURS を超えているときだけ、ジョブの記録から完了時刻を取り直す（古い実行から順に、上限まで）
+    lookups = 0
+    for r in sorted(runs, key=lambda r: r['created_at']):
+        if r['conclusion'] not in ('success', 'failure'):
+            continue
+        started = r.get('run_started_at') or r['created_at']
+        r['completed_at'] = r['updated_at']
+        if hours(parse_ts(started), parse_ts(r['updated_at'])) &lt;= JOB_MAX_HOURS:
+            continue
+        r['completed_at'] = started   # ジョブの記録が取れないときは、開始時刻で代える
+        if lookups &lt; max_lookups:
+            lookups += 1
+            jobs = client.get(f'/repos/{repo}/actions/runs/{r["id"]}/jobs', {'per_page': 100}, soft=True) or {}
+            ts = [j['completed_at'] for j in jobs.get('jobs', []) if j.get('completed_at')]
+            if ts:
+                r['completed_at'] = max(ts)
+
+    # 更新日の新しい順に読み、期間の開始より前に更新された PR が出たら止める。
+    # こうすると、期間の前に作られて期間内にマージされた PR も拾える
+    prs = []
+    for p in client.pages(f'/repos/{repo}/pulls', {'state': 'all', 'sort': 'updated', 'direction': 'desc'}, limit=30):
+        if parse_ts(p['updated_at']) &lt; start:
+            break
+        prs.append({'number': p['number'], 'title': p['title'], 'created_at': p['created_at'],
+                    'merged_at': p['merged_at'], 'closed_at': p['closed_at'], 'base': p['base']['ref'],
+                    'labels': [x['name'] for x in p.get('labels', [])], 'first_review_at': None})
+    created_in = sorted((p for p in prs if start &lt;= parse_ts(p['created_at']) &lt;= end),
+                        key=lambda p: p['created_at'], reverse=True)
+    for p in created_in[:max_lookups]:
+        rv = client.get(f'/repos/{repo}/pulls/{p["number"]}/reviews', {'per_page': 100}, soft=True) or []
+        ts = sorted(x['submitted_at'] for x in rv if x.get('submitted_at'))
+        p['first_review_at'] = ts[0] if ts else None
+
+    def commits(path=None):
+        prm = {'sha': branch, 'since': s, 'until': e}
+        if path:
+            prm['path'] = path
+        return [{'sha': c['sha'], 'date': c['commit']['committer']['date'],
+                 'message': c['commit']['message'].split('\n')[0]}
+                for c in client.pages(f'/repos/{repo}/commits', prm)]
+
+    all_commits = commits()
+    if paths:
+        found = {}
+        for path in paths:
+            for c in commits(path):
+                found[c['sha']] = c
+        deploy_commits = list(found.values())
+    else:
+        deploy_commits = list(all_commits)
+
+    # PR に紐づかないコミット（main への直接 push）を数える。件数が多いときは、新しい方から上限まで調べる
+    linked = {}
+    for c in all_commits[:max_lookups]:
+        got = client.get(f'/repos/{repo}/commits/{c["sha"]}/pulls', {'per_page': 1}, soft=True)
+        if got is not None:   # 取得できなかったコミットは、割合の分母から外す
+            linked[c['sha']] = bool(got)
+
+    issues = []
+    for i in client.pages(f'/repos/{repo}/issues', {'state': 'all', 'since': s, 'sort': 'created', 'direction': 'desc'},
+                          limit=10):
+        if 'pull_request' not in i:
+            issues.append({'number': i['number'], 'created_at': i['created_at'], 'closed_at': i['closed_at'],
+                           'labels': [x['name'] for x in i.get('labels', [])]})
+    return {'repo': repo, 'branch': branch, 'workflow': workflow, 'paths': list(paths), 'fetched_for': [s, e],
+            'runs': runs, 'prs': prs, 'commits': all_commits, 'deploy_commits': deploy_commits,
+            'commit_pr_linked': linked, 'issues': issues}
+
+
+# ---------------------------------------------------------------- 集計
+def is_revert(title, labels):
+    t = (title or '').strip().lower()
+    return t.startswith(MARKS) or bool(set(MARKS) &amp; {x.lower() for x in labels or []})
+
+
+def compute(data, start, end):
+    """素データから指標を計算する。API を呼ばない純粋関数。end はその日の終わり"""
+    weeks = max((end - start).total_seconds() / 86400.0 / 7.0, 1e-9)
+
+    def inrange(ts):
+        return ts is not None and start &lt;= parse_ts(ts) &lt;= end
+
+    def done_at(r):
+        return parse_ts(r.get('completed_at') or r['updated_at'])
+
+    def first_ok_after(t, strict=False):
+        """時刻 t の後で最初に成功したデプロイ（無ければ None）"""
+        for r in ok:
+            c = parse_ts(r['created_at'])
+            if c &gt; t or (c == t and not strict):
+                return r
+        return None
+
+    runs = sorted((r for r in data['runs'] if r['conclusion'] in ('success', 'failure')),
+                  key=lambda r: parse_ts(r['created_at']))
+    ok = [r for r in runs if r['conclusion'] == 'success']
+    ok_in = [r for r in ok if inrange(r['created_at'])]
+    fail_in = [r for r in runs if r['conclusion'] == 'failure' and inrange(r['created_at'])]
+
+    # 変更のリードタイム：コミットの時刻から、その後で最初に成功したデプロイが終わるまで
+    lead = []
+    for c in data['deploy_commits']:
+        if not inrange(c['date']):
+            continue
+        r = first_ok_after(parse_ts(c['date']))
+        if r:
+            lead.append(hours(parse_ts(c['date']), done_at(r)))
+
+    prs = [p for p in data['prs'] if inrange(p['created_at'])]
+    merged = [p for p in data['prs'] if inrange(p['merged_at'])]
+    reverts_pr = [p for p in merged if is_revert(p['title'], p['labels'])]
+
+    # 復旧時間：取り消し・ホットフィックスの PR の作成から、マージ後の最初の成功デプロイが終わるまで
+    restore = []
+    for p in reverts_pr:
+        r = first_ok_after(parse_ts(p['merged_at']))
+        if r:
+            restore.append(hours(parse_ts(p['created_at']), done_at(r)))
+
+    # 参考：失敗したデプロイの開始から、次の成功デプロイが終わるまで
+    deploy_restore = []
+    for f in fail_in:
+        r = first_ok_after(parse_ts(f['created_at']), strict=True)
+        if r:
+            deploy_restore.append(hours(parse_ts(f['created_at']), done_at(r)))
+
+    n_deploy = len(ok_in) + len(fail_in)
+    cycle = [hours(parse_ts(p['created_at']), parse_ts(p['merged_at'])) for p in merged]
+    review = [hours(parse_ts(p['created_at']), parse_ts(p['first_review_at'])) for p in prs if p.get('first_review_at')]
+
+    commits = [c for c in data['commits'] if inrange(c['date'])]
+    linked = data.get('commit_pr_linked', {})
+    checked = [c for c in commits if c['sha'] in linked]
+    direct = [c for c in checked if not linked[c['sha']]]
+    reverts_commit = [c for c in commits if is_revert(c['message'], [])]
+    issues = data.get('issues', [])
+
+    return {
+        'repo': data.get('repo'), 'branch': data.get('branch'), 'workflow': data.get('workflow'),
+        'days': round((end - start).total_seconds() / 86400.0, 1),
+        'deploy_success': len(ok_in),
+        'deploy_failure': len(fail_in),
+        'deploy_per_week': round(len(ok_in) / weeks, 2),
+        'lead_time_h_median': median(lead), 'lead_time_h_p90': p90(lead), 'lead_time_n': len(lead),
+        'revert_prs': len(reverts_pr), 'revert_commits': len(reverts_commit),
+        'change_failure_rate': (len(reverts_pr) / len(ok_in)) if ok_in else None,
+        'deploy_failure_rate': (len(fail_in) / n_deploy) if n_deploy else None,
+        'restore_h_median': median(restore), 'restore_n': len(restore),
+        'deploy_restore_h_median': median(deploy_restore), 'deploy_restore_n': len(deploy_restore),
+        'pr_opened': len(prs), 'pr_merged': len(merged), 'pr_merged_per_week': round(len(merged) / weeks, 2),
+        'pr_cycle_h_median': median(cycle), 'pr_first_review_h_median': median(review), 'pr_reviewed_n': len(review),
+        'commits_main': len(commits),
+        'commits_direct_ratio': (len(direct) / len(checked)) if checked else None, 'commits_checked': len(checked),
+        'issues_opened': sum(1 for i in issues if inrange(i['created_at'])),
+        'issues_closed': sum(1 for i in issues if inrange(i['closed_at'])),
+    }
+
+
+# ---------------------------------------------------------------- 表示
+def fmt_h(x):
+    if x is None:
+        return '―'
+    return f'{x:.1f} 時間' if x &lt; 48 else f'{x / 24:.1f} 日'
+
+
+def fmt_pct(x):
+    return '―' if x is None else f'{x * 100:.1f}%'
+
+
+ROWS = [
+    ('デプロイ頻度（成功・回）', lambda m: str(m['deploy_success'])),
+    ('　週あたり', lambda m: f'{m["deploy_per_week"]}'),
+    ('変更のリードタイム（中央値）', lambda m: f'{fmt_h(m["lead_time_h_median"])}（n={m["lead_time_n"]}）'),
+    ('　p90', lambda m: fmt_h(m['lead_time_h_p90'])),
+    ('変更失敗率（取り消し・ホットフィックスの PR ÷ 成功デプロイ）',
+     lambda m: f'{fmt_pct(m["change_failure_rate"])}（{m["revert_prs"]}／{m["deploy_success"]}）'),
+    ('　参考：デプロイの失敗率', lambda m: f'{fmt_pct(m["deploy_failure_rate"])}（失敗 {m["deploy_failure"]}）'),
+    ('　参考：取り消し・ホットフィックスのコミット', lambda m: str(m['revert_commits'])),
+    ('復旧時間（取り消し・ホットフィックス・中央値）', lambda m: f'{fmt_h(m["restore_h_median"])}（n={m["restore_n"]}）'),
+    ('　参考：デプロイの失敗から次の成功まで',
+     lambda m: f'{fmt_h(m["deploy_restore_h_median"])}（n={m["deploy_restore_n"]}）'),
+    ('PR 作成数', lambda m: str(m['pr_opened'])),
+    ('PR マージ数', lambda m: f'{m["pr_merged"]}（週 {m["pr_merged_per_week"]}）'),
+    ('　マージまでの時間（中央値）', lambda m: fmt_h(m['pr_cycle_h_median'])),
+    ('　最初のレビューまで（中央値）', lambda m: f'{fmt_h(m["pr_first_review_h_median"])}（n={m["pr_reviewed_n"]}）'),
+    ('対象ブランチへのコミット数', lambda m: str(m['commits_main'])),
+    ('　PR を通さない直接コミットの割合', lambda m: f'{fmt_pct(m["commits_direct_ratio"])}（確認 {m["commits_checked"]}）'),
+    ('Issue 起票／完了', lambda m: f'{m["issues_opened"]}／{m["issues_closed"]}'),
+]
+
+
+def render(results):
+    names = list(results)
+    lines = ['# DORA の指標と PR の集計', '',
+             '&gt; `.github/dora/dora_metrics.py` の出力。デプロイは、指定したワークフローの成功した実行として数える。'
+             '変更失敗率と復旧時間は、PR の目印（revert・hotfix）から数える。読み方は `docs/dora-metrics.md`。', '',
+             '| 指標 | ' + ' | '.join(names) + ' |', '|---|' + '---|' * len(names)]
+    for label, f in ROWS:
+        lines.append(f'| {label} | ' + ' | '.join(f(results[n]) for n in names) + ' |')
+    lines += ['', '| 期間の補足 | ' + ' | '.join(names) + ' |', '|---|' + '---|' * len(names),
+              '| リポジトリ・ブランチ | ' + ' | '.join(f'{results[n]["repo"]}・{results[n]["branch"]}' for n in names) + ' |',
+              '| デプロイのワークフロー | ' + ' | '.join(f'{results[n]["workflow"]}' for n in names) + ' |',
+              '| 日数 | ' + ' | '.join(f'{results[n]["days"]}日' for n in names) + ' |']
+    return '\n'.join(lines) + '\n'
+
+
+# ---------------------------------------------------------------- main
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[1], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY'), help='owner/repo（Actions では自動）')
+    ap.add_argument('--period', action='append', required=True, help='名前=[owner/repo:]開始日..終了日（複数可）')
+    ap.add_argument('--deploy-workflow', default=os.environ.get('DORA_DEPLOY_WORKFLOW') or 'deploy.yml',
+                    help='デプロイのワークフローのファイル名')
+    ap.add_argument('--deploy-path', action='append', help='デプロイを起こすパス（複数可）。省略時は DORA_DEPLOY_PATHS')
+    ap.add_argument('--branch', default=os.environ.get('DORA_BRANCH') or None, help='対象ブランチ（省略時は既定ブランチ）')
+    ap.add_argument('--max-lookups', type=int, default=DEFAULT_MAX_LOOKUPS,
+                    help=f'PR ごと・コミットごとの補助の問い合わせの上限（既定 {DEFAULT_MAX_LOOKUPS}）')
+    ap.add_argument('--out', help='Markdown の出力先（省略時は標準出力）')
+    ap.add_argument('--json', help='集計結果の JSON の出力先')
+    ap.add_argument('--dump', help='取得した素データの保存先（--load で、API を呼ばずに再集計できる）')
+    ap.add_argument('--load', help='保存した素データを読む。API を呼ばない')
+    a = ap.parse_args(argv)
+
+    try:
+        periods = [parse_period(p, a.repo) for p in a.period]
+    except ValueError as e:
+        ap.error(str(e))
+    paths = [p.strip('/') for p in a.deploy_path] if a.deploy_path else split_paths(os.environ.get('DORA_DEPLOY_PATHS'))
+
+    raw = {}
+    client = None
+    if a.load:
+        with open(a.load, encoding='utf-8') as f:
+            for d in json.load(f):
+                raw[d['name']] = d
+    else:
+        token = os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN')
+        if not token:
+            print('警告: トークンがありません。公開リポジトリだけを、1時間に60回まで読めます。', file=sys.stderr)
+        client = Client(token)
+        for name, repo, st, en in periods:
+            if not repo:
+                sys.exit('--repo か、環境変数 GITHUB_REPOSITORY を指定してください')
+            d = fetch(client, repo, st, en, workflow=a.deploy_workflow, paths=paths, branch=a.branch,
+                      max_lookups=a.max_lookups)
+            d['name'] = name
+            raw[name] = d
+
+    results = {}
+    for name, _, st, en in periods:
+        if name not in raw:
+            sys.exit(f'素データに期間「{name}」がありません')
+        results[name] = compute(raw[name], st, en)
+
+    if a.dump and not a.load:
+        with open(a.dump, 'w', encoding='utf-8') as f:
+            json.dump(list(raw.values()), f, ensure_ascii=False, indent=1)
+    if a.json:
+        with open(a.json, 'w', encoding='utf-8') as f:
+            json.dump(results, f, ensure_ascii=False, indent=1)
+    md = render(results)
+    if a.out:
+        os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+        with open(a.out, 'w', encoding='utf-8') as f:
+            f.write(md)
+        print(f'書き出し: {a.out}')
+    else:
+        print(md)
+    if client:
+        print(f'GitHub API の呼び出し: {client.calls} 回', file=sys.stderr)
+
+
+if __name__ == '__main__':
+    main()
+</code></pre></div>
+
+  <div class="filehead" id="file-test"><h3>.github/dora/test_dora_metrics.py</h3><span class="tag">必須</span><span class="tag opt">289 行</span></div>
+  <p>計算、API の再試行、データの集め方を、合成データで確かめます。GitHub の API は呼びません。</p>
+  <div class="code file"><div class="bar"><span class="path">.github/dora/test_dora_metrics.py</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-test">コピー</button></span></div><pre><code id="f-test"># -*- coding: utf-8 -*-
+"""dora_metrics.py の単体テスト。合成データだけを使い、GitHub の API は呼ばない。
+
+リポジトリのルートで実行: python3 .github/dora/test_dora_metrics.py
+"""
+import io
+import json
+import os
+import sys
+import unittest
+import urllib.error
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dora_metrics as d  # noqa: E402
+
+START, END = d.parse_period('t=2026-10-01..2026-10-14', 'o/r')[2:]   # 14日間 = 2週
+
+
+def run(i, conclusion, created, updated):
+    return {'id': i, 'conclusion': conclusion, 'created_at': created, 'updated_at': updated,
+            'head_sha': f's{i}', 'event': 'push'}
+
+
+DATA = {
+    'repo': 'o/r', 'branch': 'main', 'workflow': 'deploy.yml',
+    'runs': [
+        run(1, 'success', '2026-10-02T01:00:00Z', '2026-10-02T01:10:00Z'),
+        run(2, 'failure', '2026-10-05T01:00:00Z', '2026-10-05T01:05:00Z'),
+        run(3, 'success', '2026-10-05T03:00:00Z', '2026-10-05T03:20:00Z'),   # run2 の開始 01:00 から 03:20 まで = 2h20m
+        run(4, 'success', '2026-10-10T00:00:00Z', '2026-10-10T00:30:00Z'),
+        run(5, 'cancelled', '2026-10-11T00:00:00Z', '2026-10-11T00:01:00Z'),   # 数えない
+        run(6, 'success', '2026-10-20T00:00:00Z', '2026-10-20T00:30:00Z'),   # 期間外（復旧の相手としては使う）
+    ],
+    'deploy_commits': [
+        {'sha': 'a', 'date': '2026-10-02T00:00:00Z', 'message': 'x'},   # run1 の完了 01:10 まで = 1h10m
+        {'sha': 'b', 'date': '2026-10-04T23:00:00Z', 'message': 'y'},   # run2 は失敗なので run3 の完了 03:20 まで = 4h20m
+        {'sha': 'c', 'date': '2026-10-09T22:00:00Z', 'message': 'z'},   # run4 の完了 00:30 まで = 2h30m
+    ],
+    'commits': [
+        {'sha': 'a', 'date': '2026-10-02T00:00:00Z', 'message': 'feat'},
+        {'sha': 'b', 'date': '2026-10-04T23:00:00Z', 'message': 'Revert "feat"'},
+        {'sha': 'c', 'date': '2026-10-09T22:00:00Z', 'message': 'fix'},
+        {'sha': 'd', 'date': '2026-10-12T00:00:00Z', 'message': 'docs'},
+    ],
+    'commit_pr_linked': {'a': True, 'b': False, 'c': False, 'd': True},
+    'prs': [
+        {'number': 1, 'title': 'feat', 'created_at': '2026-10-02T00:00:00Z', 'merged_at': '2026-10-03T00:00:00Z',
+         'closed_at': '2026-10-03T00:00:00Z', 'base': 'main', 'labels': [], 'first_review_at': '2026-10-02T06:00:00Z'},
+        # ホットフィックス。作成 10/06 00:00、マージ 12:00、その後の最初の成功は run4（完了 10/10 00:30）= 96.5h
+        {'number': 2, 'title': 'hotfix: 画面', 'created_at': '2026-10-06T00:00:00Z', 'merged_at': '2026-10-06T12:00:00Z',
+         'closed_at': '2026-10-06T12:00:00Z', 'base': 'main', 'labels': [], 'first_review_at': None},
+        {'number': 3, 'title': 'wip', 'created_at': '2026-10-08T00:00:00Z', 'merged_at': None,
+         'closed_at': None, 'base': 'main', 'labels': [], 'first_review_at': '2026-10-08T02:00:00Z'},
+        # 期間の前に作られ、期間内にマージされた PR。マージ数には入れ、作成数には入れない
+        {'number': 4, 'title': 'chore', 'created_at': '2026-09-28T00:00:00Z', 'merged_at': '2026-10-01T12:00:00Z',
+         'closed_at': '2026-10-01T12:00:00Z', 'base': 'main', 'labels': ['revert'], 'first_review_at': None},
+    ],
+    'issues': [
+        {'number': 10, 'created_at': '2026-10-01T10:00:00Z', 'closed_at': '2026-10-03T10:00:00Z', 'labels': []},
+        {'number': 11, 'created_at': '2026-10-05T10:00:00Z', 'closed_at': None, 'labels': []},
+    ],
+}
+
+
+class TestCompute(unittest.TestCase):
+    def setUp(self):
+        self.m = d.compute(DATA, START, END)
+
+    def test_deploy_frequency(self):
+        self.assertEqual(self.m['deploy_success'], 3)    # run1・3・4（run6 は期間外、run5 は取り消し）
+        self.assertEqual(self.m['deploy_failure'], 1)
+        self.assertAlmostEqual(self.m['deploy_per_week'], 1.5, places=1)   # 3回 ÷ 2週
+
+    def test_lead_time(self):
+        self.assertEqual(self.m['lead_time_n'], 3)
+        self.assertAlmostEqual(self.m['lead_time_h_median'], 2.5, places=2)   # 1.17・2.5・4.33 の中央値
+
+    def test_change_failure_rate(self):
+        self.assertEqual(self.m['revert_prs'], 2)                      # PR #2（hotfix）と #4（ラベル revert）
+        self.assertAlmostEqual(self.m['change_failure_rate'], 2 / 3)   # 2 ÷ 成功3
+        self.assertAlmostEqual(self.m['deploy_failure_rate'], 0.25)    # 1 ÷ (3+1)
+
+    def test_restore_time(self):
+        # PR #4：作成 09/28 00:00、マージ 10/01 12:00、その後の最初の成功は run1（完了 10/02 01:10）= 97h10m
+        # PR #2：96.5h。中央値は2つの平均
+        self.assertEqual(self.m['restore_n'], 2)
+        self.assertAlmostEqual(self.m['restore_h_median'], (96.5 + 97 + 10 / 60) / 2, places=2)
+        self.assertEqual(self.m['deploy_restore_n'], 1)
+        self.assertAlmostEqual(self.m['deploy_restore_h_median'], 2 + 20 / 60, places=2)
+
+    def test_revert_commits(self):
+        self.assertEqual(self.m['revert_commits'], 1)   # 'Revert "feat"'
+
+    def test_prs(self):
+        self.assertEqual(self.m['pr_opened'], 3)        # #4 は期間の前に作成
+        self.assertEqual(self.m['pr_merged'], 3)        # #1・#2・#4
+        self.assertAlmostEqual(self.m['pr_cycle_h_median'], 24)   # 24h・12h・84h の中央値
+        self.assertAlmostEqual(self.m['pr_first_review_h_median'], 4.0)   # 6h と 2h の中央値
+        self.assertEqual(self.m['pr_reviewed_n'], 2)
+
+    def test_direct_commits(self):
+        self.assertEqual(self.m['commits_main'], 4)
+        self.assertAlmostEqual(self.m['commits_direct_ratio'], 0.5)   # b・c が PR なし
+
+    def test_issues(self):
+        self.assertEqual((self.m['issues_opened'], self.m['issues_closed']), (2, 1))
+
+    def test_completed_at_is_preferred(self):
+        import copy
+        data = copy.deepcopy(DATA)
+        data['runs'][0]['updated_at'] = '2027-03-01T00:00:00Z'      # 後から変わった updated_at
+        data['runs'][0]['completed_at'] = '2026-10-02T01:10:00Z'    # fetch が取り直した完了時刻
+        self.assertAlmostEqual(d.compute(data, START, END)['lead_time_h_median'], 2.5, places=2)
+
+    def test_empty(self):
+        empty = {'repo': 'o/r', 'runs': [], 'deploy_commits': [], 'commits': [], 'prs': [], 'issues': []}
+        m = d.compute(empty, START, END)
+        self.assertIsNone(m['change_failure_rate'])
+        self.assertIsNone(m['deploy_failure_rate'])
+        self.assertIsNone(m['lead_time_h_median'])
+        self.assertEqual(m['deploy_success'], 0)
+        d.render({'空': m})   # 値が無くても表示で落ちない
+
+
+class TestHelpers(unittest.TestCase):
+    def test_parse_period(self):
+        n, repo, s, e = d.parse_period('導入前=a/b:2026-04-01..2026-09-30', 'x/y')
+        self.assertEqual((n, repo), ('導入前', 'a/b'))
+        self.assertEqual(s.isoformat(), '2026-04-01T00:00:00+00:00')
+        self.assertEqual(e.isoformat(), '2026-09-30T23:59:59+00:00')
+        self.assertEqual(d.parse_period('導入後=2026-10-01..2026-11-30', 'x/y')[1], 'x/y')
+
+    def test_parse_period_errors(self):
+        for bad in ('名前だけ', 'x=2026-10-01', 'x=2026-10-02..2026-10-01'):
+            with self.assertRaises(ValueError):
+                d.parse_period(bad, 'o/r')
+
+    def test_split_paths(self):
+        self.assertEqual(d.split_paths(' infra/, src/app ,,'), ['infra', 'src/app'])
+        self.assertEqual(d.split_paths(''), [])
+        self.assertEqual(d.split_paths(None), [])
+
+    def test_is_revert(self):
+        self.assertTrue(d.is_revert('Revert "x"', []))
+        self.assertTrue(d.is_revert('hotfix: y', []))
+        self.assertTrue(d.is_revert('fix', ['HotFix']))
+        self.assertFalse(d.is_revert('fix: revert の説明', []))
+
+    def test_render_has_all_rows(self):
+        md = d.render({'導入後': d.compute(DATA, START, END)})
+        for label, _ in d.ROWS:
+            self.assertIn(label, md)
+
+
+class FakeClient(d.Client):
+    """パスごとに用意した応答を返す。呼ばれたパスと引数を記録する"""
+
+    def __init__(self, routes):
+        super().__init__(None)
+        self.routes = routes
+        self.log = []
+
+    def get(self, path, params=None, soft=False):
+        self.log.append((path, dict(params or {})))
+        if (params or {}).get('page', 1) &gt; 1:
+            return {'workflow_runs': []} if path.endswith('/runs') else []
+        return self.routes.get(path, [])
+
+
+def pr(n, created, updated, merged=None, title='feat'):
+    return {'number': n, 'title': title, 'created_at': created, 'updated_at': updated, 'merged_at': merged,
+            'closed_at': merged, 'base': {'ref': 'trunk'}, 'labels': []}
+
+
+def commit(sha, date):
+    return {'sha': sha, 'commit': {'committer': {'date': date}, 'message': f'{sha}\n\n本文'}}
+
+
+class TestFetch(unittest.TestCase):
+    def setUp(self):
+        self.c = FakeClient({
+            '/repos/o/r': {'default_branch': 'trunk'},
+            '/repos/o/r/actions/workflows/deploy.yml/runs': {'workflow_runs': [
+                {'id': 1, 'conclusion': 'success', 'created_at': '2026-10-02T00:00:00Z', 'run_started_at': '2026-10-02T00:00:00Z',
+                 'updated_at': '2026-10-02T00:10:00Z', 'head_sha': 'a', 'event': 'push'},
+                # updated_at が完了の数か月後に変わった実行。ジョブの記録から完了時刻を取り直す
+                {'id': 2, 'conclusion': 'success', 'created_at': '2026-10-03T00:00:00Z', 'run_started_at': '2026-10-03T00:00:00Z',
+                 'updated_at': '2027-01-20T00:00:00Z', 'head_sha': 'b', 'event': 'push'},
+                # 同じく変わったが、ジョブの記録が取れない実行。開始時刻で代える
+                {'id': 3, 'conclusion': 'failure', 'created_at': '2026-10-04T00:00:00Z', 'run_started_at': '2026-10-04T00:00:00Z',
+                 'updated_at': '2027-01-20T00:00:00Z', 'head_sha': 'c', 'event': 'push'}]},
+            '/repos/o/r/actions/runs/2/jobs': {'jobs': [{'completed_at': '2026-10-03T00:05:00Z'},
+                                                        {'completed_at': '2026-10-03T00:12:00Z'}]},
+            '/repos/o/r/actions/runs/3/jobs': None,
+            '/repos/o/r/pulls': [   # 更新日の新しい順
+                pr(2, '2026-10-05T00:00:00Z', '2026-10-06T00:00:00Z'),
+                pr(1, '2026-09-25T00:00:00Z', '2026-10-03T00:00:00Z', merged='2026-10-03T00:00:00Z'),
+                pr(0, '2026-09-01T00:00:00Z', '2026-09-20T00:00:00Z'),   # 期間の前に更新。ここで止まる
+            ],
+            '/repos/o/r/commits': [commit('a', '2026-10-02T00:00:00Z')],
+            '/repos/o/r/commits/a/pulls': [{'number': 1}],
+        })
+        self.data = d.fetch(self.c, 'o/r', START, END)
+
+    def test_default_branch_is_used(self):
+        self.assertEqual(self.data['branch'], 'trunk')
+        runs_call = [p for path, p in self.c.log if path.endswith('/runs')][0]
+        self.assertEqual(runs_call['branch'], 'trunk')
+
+    def test_completed_at(self):
+        done = {r['id']: r['completed_at'] for r in self.data['runs']}
+        self.assertEqual(done[1], '2026-10-02T00:10:00Z')   # updated_at をそのまま使う
+        self.assertEqual(done[2], '2026-10-03T00:12:00Z')   # ジョブの完了の最後
+        self.assertEqual(done[3], '2026-10-04T00:00:00Z')   # 取れないので開始時刻
+        jobs = [path for path, _ in self.c.log if path.endswith('/jobs')]
+        self.assertEqual(jobs, ['/repos/o/r/actions/runs/2/jobs', '/repos/o/r/actions/runs/3/jobs'])
+
+    def test_completed_at_lookups_start_from_oldest(self):
+        c = FakeClient(self.c.routes)
+        d.fetch(c, 'o/r', START, END, max_lookups=1)
+        self.assertEqual([path for path, _ in c.log if path.endswith('/jobs')], ['/repos/o/r/actions/runs/2/jobs'])
+
+    def test_prs_merged_in_period_are_kept(self):
+        self.assertEqual([p['number'] for p in self.data['prs']], [2, 1])
+        reviewed = [path for path, _ in self.c.log if path.endswith('/reviews')]
+        self.assertEqual(reviewed, ['/repos/o/r/pulls/2/reviews'])   # 期間内に作られた PR だけを調べる
+
+    def test_no_paths_means_all_commits(self):
+        self.assertEqual([c['sha'] for c in self.data['deploy_commits']], ['a'])
+        self.assertEqual(self.data['commits'][0]['message'], 'a')   # 1行目だけ残す
+        self.assertEqual(self.data['commit_pr_linked'], {'a': True})
+
+    def test_paths_query_each_path(self):
+        c = FakeClient(self.c.routes)
+        d.fetch(c, 'o/r', START, END, paths=['infra', 'src'], branch='main')
+        queried = [p.get('path') for path, p in c.log if path == '/repos/o/r/commits']
+        self.assertEqual(queried, [None, 'infra', 'src'])
+        self.assertNotIn('/repos/o/r', [path for path, _ in c.log])   # ブランチを指定したら既定ブランチを聞かない
+
+
+class TestRetry(unittest.TestCase):
+    """GitHub が一時的に 500 を返しても再試行で続き、補助の問い合わせは失敗しても落ちない"""
+
+    def _client(self, codes):
+        calls = []
+        self._orig = d.urllib.request.urlopen
+
+        class FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def fake_urlopen(req, timeout=0):
+            calls.append(1)
+            code = codes[min(len(calls) - 1, len(codes) - 1)]
+            if code == 200:
+                return FakeResp(json.dumps([{'ok': 1}]).encode())
+            raise urllib.error.HTTPError(req.full_url, code, 'x', {}, io.BytesIO(b'err'))
+
+        d.urllib.request.urlopen = fake_urlopen
+        c = d.Client('t')
+        c.RETRY_WAIT = (0, 0, 0)
+        return c, calls
+
+    def tearDown(self):
+        d.urllib.request.urlopen = self._orig
+
+    def test_retry_then_success(self):
+        c, calls = self._client([500, 500, 200])
+        self.assertEqual(c.get('/x'), [{'ok': 1}])
+        self.assertEqual(len(calls), 3)
+
+    def test_soft_returns_none_after_retries(self):
+        c, calls = self._client([500])
+        self.assertIsNone(c.get('/x', soft=True))
+        self.assertEqual(len(calls), 4)   # 最初の1回と再試行3回
+
+    def test_hard_exits_and_404_is_not_retried(self):
+        c, calls = self._client([404])
+        with self.assertRaises(SystemExit) as cm:
+            c.get('/x')
+        self.assertIn('DORA_DEPLOY_WORKFLOW', str(cm.exception))
+        self.assertEqual(len(calls), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()
+</code></pre></div>
+
+  <div class="filehead" id="file-pr"><h3>.github/pull_request_template.md</h3><span class="tag">推奨</span><span class="tag opt">23 行</span></div>
+  <p>PR を作るときに、種別と戻す手順を書く欄が出ます。</p>
+  <div class="code file"><div class="bar"><span class="path">.github/pull_request_template.md</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-pr">コピー</button></span></div><pre><code id="f-pr">## 何を、なぜ変えたか
+
+（1〜3行で書く）
+
+## 種別
+
+- [ ] 機能の追加・改善（`feat`）
+- [ ] 不具合の修正（`fix`）
+- [ ] 文書だけの変更（`docs`）
+- [ ] 稼働中の不具合を急いで直す（タイトルを `hotfix:` で始め、ラベル `hotfix` を付ける）
+- [ ] デプロイした変更を取り消す（タイトルを `revert:` で始め、ラベル `revert` を付ける）
+
+## 関連する Issue
+
+- 
+
+## 確認したこと
+
+（テストの結果、画面での確認。顧客名や機密の数値は書かない）
+
+## 戻す手順（デプロイを伴う場合）
+
+（例: この PR を Revert して、デプロイのワークフローを実行する）
+</code></pre></div>
+
+  <div class="filehead" id="file-docs"><h3>docs/dora-metrics.md</h3><span class="tag">推奨</span><span class="tag opt">77 行</span></div>
+  <p>チームの人が、指標の意味と読み方を確かめるための説明です。</p>
+  <div class="code file"><div class="bar"><span class="path">docs/dora-metrics.md</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-docs">コピー</button></span></div><pre><code id="f-docs"># DORA の指標：測り方と読み方
+
+&gt; このリポジトリでは、開発の速さと安定性を、GitHub の実績から毎週集計している。
+&gt; 集計は `.github/workflows/dora.yml` が行い、結果は Actions の Summary に表で出る。
+&gt; 記録の残し方のルールは `.kiro/steering/dora-metrics.md` にある。
+
+## 1. 何を測るか
+
+| 指標 | DORA での意味 | このリポジトリでの測り方 |
+|---|---|---|
+| デプロイ頻度 | 一定の期間に、本番へデプロイした回数 | デプロイのワークフローが成功した回数。週あたりの回数も出す |
+| 変更のリードタイム | 変更をコミットしてから、本番で動くまでの時間 | デプロイ対象のコミットの時刻から、その後で最初に成功したデプロイが終わるまで（中央値と p90） |
+| 変更失敗率 | デプロイのうち、すぐに手当てが要った割合（取り消しやホットフィックス） | 取り消し・ホットフィックスの PR のマージ数 ÷ 成功したデプロイの回数 |
+| 失敗したデプロイからの復旧時間 | 手当てが要ったデプロイから、回復するまでの時間 | 取り消し・ホットフィックスの PR を作ってから、マージ後の最初の成功デプロイが終わるまで（中央値） |
+| PR と Issue（補助） | ― | PR の作成数、マージ数、マージまでの時間、最初のレビューまでの時間、直接コミットの割合、Issue の起票数と完了数 |
+
+- 参考として、デプロイのワークフローの失敗率と、失敗から次の成功までの時間も出す。これはパイプラインの安定性を表す値で、本番の障害とは分けて読む。
+- DORA は 2024 年に、5つ目の指標として「デプロイのやり直し率」（deployment rework rate）を加えた。この集計では、やり直し率を別には出さない。近い値として、取り消し・ホットフィックスの数を見る。
+
+## 2. 仕組み
+
+| ファイル | 役割 |
+|---|---|
+| `.github/workflows/dora.yml` | 毎週月曜 9:17（日本時間）と、手動で集計する。結果を Summary に出し、artifact に90日残す |
+| `.github/dora/dora_metrics.py` | GitHub の REST API から素データを集めて、指標を計算する。Python の標準ライブラリだけを使う |
+| `.github/dora/test_dora_metrics.py` | 計算の単体テスト。合成データだけを使う |
+| `.github/pull_request_template.md` | PR の種別（取り消し・ホットフィックス）と、戻す手順を書く欄 |
+| `.kiro/steering/dora-metrics.md` | 記録の残し方のルール。人とエージェントの両方が従う |
+
+## 3. 設定
+
+リポジトリの変数で設定する。画面では、Settings、Secrets and variables、Actions、Variables の順に開く。変数が無いときは、右の既定値を使う。
+
+| 名前 | 種類 | 意味 | 既定値 |
+|---|---|---|---|
+| `DORA_DEPLOY_WORKFLOW` | 変数 | デプロイのワークフローのファイル名 | `deploy.yml` |
+| `DORA_DEPLOY_PATHS` | 変数 | デプロイを起こすパス（カンマ区切り）。デプロイの `on.push.paths` と同じにする | 空（全コミット） |
+| `DORA_BRANCH` | 変数 | 対象ブランチ | 既定ブランチ |
+| `DORA_SINCE` | 変数 | 集計の開始日（YYYY-MM-DD） | 90日前 |
+| `DORA_TOKEN` | シークレット | 別のリポジトリの期間を比べるときのトークン（読み取りだけの権限） | 無し（`GITHUB_TOKEN` を使う） |
+
+## 4. 結果の見方
+
+見る場所は、Actions の `dora` の、各実行の Summary である。集計の JSON と素データは、同じ画面の Artifacts（`dora-&lt;番号&gt;`）にある。
+
+| 指標 | 良い方向 | 悪くなっているサイン |
+|---|---|---|
+| デプロイ頻度 | 増える | 0 回の週が数週続く（変更が溜まっている） |
+| リードタイム | 短くなる | p90 だけが伸びる（一部の変更が止まっている） |
+| 変更失敗率 | 下がる | 2週続けて上がる |
+| 復旧時間 | 短くなる | 取り消し・ホットフィックスの PR が長く開いたままになる |
+| マージまでの時間、最初のレビューまでの時間 | 短くなる | レビューを待つ時間が2営業日を超える |
+| 直接コミットの割合 | 下がる（文書の軽い修正は除く） | 100% のまま変わらない |
+
+見る順番:
+
+1. 件数（n）を見る。n が 5 未満の中央値は、参考にとどめる。
+2. 変更失敗率と復旧時間を見る（安定性）。
+3. デプロイ頻度とリードタイムを見る（速さ）。速さが上がったときに、失敗率も上がっていないかを確かめる。
+
+## 5. 前後を比べる
+
+- 手動で実行するときに、`baseline` に比べたい期間を入れる。例: `導入前=2026-04-01..2026-09-30`
+- 別のリポジトリの期間は `導入前=owner/repo:2026-04-01..2026-09-30` と書く。このときは、シークレット `DORA_TOKEN` に、そのリポジトリを読めるトークンを登録する。
+- 導入前のデータが無いときは、導入後の月ごとの推移で変化を見る。
+
+## 6. 限界
+
+- リードタイムは近似である。コミットの時刻の後で最初に成功したデプロイを、そのコミットのデプロイとみなす。コミットの祖先関係は見ない。
+- デプロイの完了時刻には、実行の `updated_at` を使う。開始から6時間を超えるときは、ジョブの記録から完了時刻を取り直す。取り直せないときは、開始時刻で代える。
+- 変更失敗率と復旧時間は、PR の目印（タイトルの先頭かラベルの `revert`・`hotfix`）だけから数える。目印の無い失敗は数えられない。
+- 復旧時間は、手当ての PR を作った時刻から数える。障害に気づくまでの時間は含まない。
+- PR を通さずに既定ブランチへ直接 push すると、PR の指標は 0 になる。この状態は、直接コミットの割合で分かる。
+- デプロイが少ない期間（月に数回）は、中央値のばらつきが大きい。表には n を必ず併記している。
+- 期間の日付は UTC で区切る。
+- API の回数を抑えるため、補助の問い合わせは、種類ごとに 300 件までにしている。対象は、PR のレビュー、コミットと PR の対応、実行の完了時刻の3つである。上限は `--max-lookups` で変えられる。
+- タグや release で動くデプロイは、ブランチで絞り込むと数えられない。この場合は、デプロイのワークフローを既定ブランチへの push で動かすか、スクリプトを直す必要がある。
+</code></pre></div>
+
+  <div class="filehead" id="file-steering"><h3>.kiro/steering/dora-metrics.md</h3><span class="tag opt">Kiro を使うとき</span><span class="tag opt">39 行</span></div>
+  <p>Kiro は、このフォルダのファイルを毎回読み込みます。エージェントがブランチや PR を作るときも、このルールに従います。</p>
+  <div class="code file"><div class="bar"><span class="path">.kiro/steering/dora-metrics.md</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-steering">コピー</button></span></div><pre><code id="f-steering"># 変更の記録ルール（DORA の指標を測るため）
+
+&gt; 目的: 開発の速さと安定性を、GitHub の実績から数字で追えるようにする。
+&gt; 集計は `.github/workflows/dora.yml` が毎週行う。このルールは、集計に使う記録を GitHub に残すためのものである。
+&gt; ルールを守らないと、指標が 0 や空欄になる。読み方は `docs/dora-metrics.md` にある。
+&gt; 人もエージェント（Kiro）も、同じルールに従う。
+
+## 1. 変更は PR を通す
+
+- 変更は作業ブランチで行い、Pull Request（PR）を作ってからマージする。
+- PR の回数、マージまでの時間、最初のレビューまでの時間が指標になる。
+- 既定ブランチへの直接 push は、文書だけの軽い修正に限る。直接コミットの割合は集計に出る。
+- ブランチ名は `feat/&lt;要点&gt;`、`fix/&lt;要点&gt;`、`docs/&lt;要点&gt;`、`hotfix/&lt;要点&gt;` のどれかにする。
+- 1つの PR では、1つの目的だけを扱う。大きくなりそうなら分ける。大きい PR は、レビューを待つ時間が伸びる。
+
+## 2. 取り消しとホットフィックスに目印を付ける
+
+変更失敗率と復旧時間は、次の目印から数える。目印を付け忘れると、その失敗は数字に出ない。
+
+| 場面 | すること |
+|---|---|
+| デプロイ後に不具合が出て、変更を元に戻す | PR のタイトルを `revert:` で始め、ラベル `revert` を付ける。GitHub の Revert ボタンが作る `Revert "…"` のタイトルは、そのままでよい |
+| 稼働中の不具合を急いで直す | ブランチ名とタイトルを `hotfix` で始め、ラベル `hotfix` を付ける |
+| デプロイのワークフローが失敗した | 失敗した実行を消さない。再実行で上書きしない。原因を PR か Issue に1行で書く |
+
+## 3. PR に書くこと
+
+`.github/pull_request_template.md` の欄を埋める。
+
+- 何を、なぜ変えたか（1〜3行）
+- 関連する Issue の番号
+- 確認したこと（テストの結果、画面での確認）
+- 戻す手順（デプロイを伴う場合）
+
+## 4. しないこと
+
+- 数字を良く見せるために、PR を細かく割ったり、中身の無いデプロイを走らせたりしない。数字が実態を表さなくなる。
+- 顧客名や機密の数値を、PR、Issue、コミットのメッセージに書かない。
+- 指標を個人の評価に使わない。チームの流れのどこで止まっているかを見つけるために使う。
+</code></pre></div>
+</section>
+
+<section id="sources">
+  <h2>12. 出典</h2>
+  <ul>
+    <li>DORA, <a href="https://dora.dev/guides/dora-metrics-four-keys/">DORA’s software delivery performance metrics</a>（指標の定義。2026-12-14 確認）</li>
+    <li>DORA, <a href="https://dora.dev/insights/dora-metrics-history/">A history of DORA’s software delivery metrics</a>（2023 年の復旧時間の見直しと、2024 年の5つ目の指標。2026-12-14 確認）</li>
+    <li>GitHub Docs, <a href="https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api">Rate limits for the REST API</a>（<code>GITHUB_TOKEN</code> の回数制限。2026-12-14 確認）</li>
+    <li>GitHub Docs, <a href="https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows">Disabling and enabling a workflow</a>（公開リポジトリで60日後にスケジュールが止まる件と、<code>gh workflow disable</code>。2026-12-14 確認）</li>
+    <li>actions/checkout、actions/setup-python、actions/upload-artifact の各リリース（このページでは、どれも v7 系を使う。2026-12-14 確認）</li>
+  </ul>
+</section>
+
+</main>
+</div>
+
+<footer>
+  <p>作成: 福原玄・2026-12-14 版・MIT License。指標の定義は DORA の公開資料を要約したもので、訳は作成者による。</p>
+</footer>
+
+<div class="sr" aria-live="polite" id="live"></div>
+
+<script>
+(function () {
+  var live = document.getElementById('live');
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  document.querySelectorAll('button[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById(btn.getAttribute('data-copy'));
+      copyText(el.textContent).then(function (ok) {
+        var label = ok ? 'コピーしました' : 'コピーできませんでした';
+        btn.textContent = label;
+        btn.classList.toggle('done', ok);
+        live.textContent = label;
+        setTimeout(function () { btn.textContent = 'コピー'; btn.classList.remove('done'); }, 2000);
+      });
+    });
+  });
+
+  document.querySelectorAll('button[data-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var box = btn.closest('.code');
+      var open = box.classList.toggle('open');
+      btn.textContent = open ? '短く表示' : '全部を表示';
+    });
+  });
+})();
+</script>
+</body>
+</html>

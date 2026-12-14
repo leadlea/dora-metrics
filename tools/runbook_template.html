@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub Actions で DORA の指標を集める Runbook</title>
+<style>
+:root {
+  --ink: #1f2933; --sub: #52606d; --line: #d9e2ec; --bg: #f7f9fb; --card: #ffffff;
+  --accent: #1d4ed8; --accent-bg: #e8efff; --ok: #0f766e; --warn: #b45309; --warn-bg: #fff7e6;
+  --code-bg: #0f172a; --code-ink: #e2e8f0;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; color: var(--ink); background: var(--bg); font: 16px/1.8 "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif; }
+a { color: var(--accent); }
+code, pre { font-family: "SFMono-Regular", Menlo, Consolas, "Noto Sans Mono CJK JP", monospace; }
+:not(pre) > code { background: #eef2f6; border-radius: 4px; padding: 0 .3em; font-size: .92em; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 40px; }
+header.hero { background: linear-gradient(135deg, #0b2a6f, #1d4ed8); color: #fff; padding: 48px 0 40px; }
+header.hero .inner { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+.eyebrow { margin: 0 0 8px; font-size: 13px; letter-spacing: .08em; opacity: .85; }
+header.hero h1 { margin: 0 0 12px; font-size: 32px; line-height: 1.4; }
+header.hero .lead { margin: 0 0 24px; max-width: 760px; font-size: 17px; }
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 0; }
+.meta div { background: rgba(255,255,255,.12); border-radius: 8px; padding: 10px 14px; }
+.meta dt { font-size: 12px; opacity: .8; }
+.meta dd { margin: 0; font-size: 14px; }
+nav.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 32px 0; font-size: 14px; }
+nav.toc p { margin: 0 0 8px; font-weight: 700; color: var(--sub); }
+nav.toc ol { margin: 0; padding-left: 2.1em; }
+nav.toc li { margin: 4px 0; }
+nav.toc a { color: var(--ink); text-decoration: none; }
+nav.toc a:hover { color: var(--accent); }
+main { padding: 32px 0 64px; min-width: 0; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px 32px; margin: 0 0 24px; }
+h2 { margin: 0 0 16px; font-size: 22px; padding-bottom: 8px; border-bottom: 2px solid var(--accent-bg); }
+h3 { margin: 28px 0 8px; font-size: 18px; }
+h4 { margin: 20px 0 6px; font-size: 16px; }
+p { margin: 8px 0; }
+.summary { background: var(--accent-bg); border-left: 4px solid var(--accent); border-radius: 6px; padding: 14px 18px; margin: 12px 0; }
+.note { background: var(--warn-bg); border-left: 4px solid var(--warn); border-radius: 6px; padding: 12px 16px; margin: 12px 0; font-size: 15px; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14.5px; }
+th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+th { background: #f0f4f8; font-weight: 700; }
+td.num { white-space: nowrap; }
+.scroll { overflow-x: auto; }
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 16px 0; }
+.flow .box { flex: 1 1 150px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fbfcfe; font-size: 14px; }
+.flow .box b { display: block; color: var(--accent); margin-bottom: 2px; }
+.flow .arrow { align-self: center; color: var(--sub); font-size: 20px; }
+ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+ol.steps > li { position: relative; padding: 4px 0 20px 52px; border-left: 2px solid var(--line); margin-left: 18px; }
+ol.steps > li:last-child { border-left-color: transparent; }
+ol.steps > li::before { counter-increment: step; content: counter(step); position: absolute; left: -19px; top: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; }
+ol.steps > li > h3 { margin-top: 4px; }
+ul.check { list-style: none; padding-left: 0; }
+ul.check li::before { content: "☐"; margin-right: .5em; color: var(--ok); }
+.code { position: relative; margin: 10px 0 16px; }
+.code .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #1e293b; color: #cbd5e1; border-radius: 8px 8px 0 0; padding: 6px 8px 6px 14px; font-size: 13px; }
+.code .bar .path { font-family: "SFMono-Regular", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.code .bar .tools { display: flex; gap: 6px; flex-shrink: 0; }
+.code pre { margin: 0; background: var(--code-bg); color: var(--code-ink); border-radius: 0 0 8px 8px; padding: 14px 16px; overflow: auto; font-size: 13px; line-height: 1.6; tab-size: 4; }
+.code.file pre { max-height: 420px; }
+.code.file.open pre { max-height: none; }
+button { font: inherit; font-size: 12.5px; border: 1px solid #475569; background: #334155; color: #f1f5f9; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+button:hover { background: #475569; }
+button.done { background: var(--ok); border-color: var(--ok); }
+.filehead { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; margin-top: 28px; }
+.filehead h3 { margin: 0; }
+.tag { font-size: 12px; border-radius: 999px; padding: 1px 10px; background: var(--accent-bg); color: var(--accent); }
+.tag.opt { background: #eef2f6; color: var(--sub); }
+.sample table { font-size: 13.5px; }
+footer { color: var(--sub); font-size: 13px; text-align: center; padding: 0 24px 40px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (max-width: 960px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.toc { position: static; max-height: none; padding: 24px 0 0; }
+  section { padding: 22px 18px; }
+  header.hero h1 { font-size: 26px; }
+}
+@media print {
+  nav.toc, .tools, header.hero .meta { display: none; }
+  .wrap { display: block; }
+  .code.file pre { max-height: none; }
+  section { break-inside: avoid-page; border: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="inner">
+    <p class="eyebrow">RUNBOOK ・ 2026-12-14 版</p>
+    <h1>GitHub Actions で DORA の指標を集める</h1>
+    <p class="lead">GitHub の実績から、DORA の4指標と PR の回数を毎週集計する仕組みを入れる手順です。必要なファイルは6つで、どれもこのページの「コピー」ボタンで写せます。</p>
+    <dl class="meta">
+      <div><dt>読む人</dt><dd>GitHub Actions でデプロイしているチームの、開発リーダーか担当者</dd></div>
+      <div><dt>必要な権限</dt><dd>リポジトリへの書き込みと、Actions の変数の登録（管理者）</dd></div>
+      <div><dt>必要な環境</dt><dd>git、Python 3.9 以上（手元で試すとき）。GitHub CLI（gh）は任意</dd></div>
+      <div><dt>リポジトリ</dt><dd><a href="https://github.com/leadlea/dora-metrics" style="color:#fff">github.com/leadlea/dora-metrics</a>（MIT License）</dd></div>
+    </dl>
+  </div>
+</header>
+
+<div class="wrap">
+<nav class="toc" aria-label="目次">
+  <p>目次</p>
+  <ol>
+    <li><a href="#overview">できること</a></li>
+    <li><a href="#metrics">測る指標</a></li>
+    <li><a href="#how">仕組み</a></li>
+    <li><a href="#steps">導入の手順</a></li>
+    <li><a href="#rules">運用のルール</a></li>
+    <li><a href="#read">結果の読み方</a></li>
+    <li><a href="#compare">前後を比べる</a></li>
+    <li><a href="#limits">限界</a></li>
+    <li><a href="#trouble">うまく動かないとき</a></li>
+    <li><a href="#rollback">元に戻す</a></li>
+    <li><a href="#files">ファイル一式</a></li>
+    <li><a href="#sources">出典</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<section id="overview">
+  <h2>1. この Runbook でできること</h2>
+  <div class="summary">
+    <p>リポジトリにファイルを6つ置き、変数を1つか2つ登録します。すると、毎週月曜の朝に、DORA の4指標と PR の回数が Actions の画面に表で出ます。</p>
+  </div>
+  <ul>
+    <li>集計は読み取りだけです。デプロイや本番の環境には触れません。</li>
+    <li>外部のサービスや、追加のライブラリは使いません。GitHub の REST API と、Python の標準ライブラリだけで動きます。</li>
+    <li>期間を2つ以上並べられるので、AI 開発ツールの導入前と導入後などを比べられます。</li>
+  </ul>
+  <h3>出力の例</h3>
+  <p>次の表は、単体テストの合成データで出した例です（架空の値）。実際の画面では、2つの期間（対象期間と直近4週）が列に並びます。</p>
+  <div class="sample scroll">{{SAMPLE}}</div>
+</section>
+
+<section id="metrics">
+  <h2>2. 測る指標</h2>
+  <p>DORA は、ソフトウェアの届け方の成果を測る指標を定めています（DORA は DevOps Research and Assessment の略）。このツールは、そのうちの4つを GitHub の記録から近似します。</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>指標</th><th>DORA での意味（要約）</th><th>このツールでの測り方</th></tr></thead>
+    <tbody>
+      <tr><td>デプロイ頻度</td><td>一定の期間に、本番へデプロイした回数</td><td>デプロイのワークフローが成功した回数。週あたりの回数も出す</td></tr>
+      <tr><td>変更のリードタイム</td><td>変更をコミットしてから、本番で動くまでの時間</td><td>デプロイ対象のコミットの時刻から、その後で最初に成功したデプロイが終わるまで。中央値と p90</td></tr>
+      <tr><td>変更失敗率</td><td>デプロイのうち、取り消しやホットフィックスなど、すぐに手当てが要った割合</td><td>取り消し・ホットフィックスの PR のマージ数 ÷ 成功したデプロイの回数</td></tr>
+      <tr><td>失敗したデプロイからの復旧時間</td><td>手当てが要ったデプロイから、回復するまでの時間</td><td>取り消し・ホットフィックスの PR を作ってから、マージ後の最初の成功デプロイが終わるまで。中央値</td></tr>
+      <tr><td>PR と Issue（補助）</td><td>―</td><td>PR の作成数、マージ数、マージまでの時間、最初のレビューまでの時間、直接コミットの割合、Issue の起票数と完了数</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>参考の値として、デプロイのワークフローの失敗率と、失敗から次の成功までの時間も出します。これはパイプラインの安定性を表す値なので、本番の障害とは分けて読みます。</li>
+    <li>DORA は 2023 年に、復旧時間の定義を「デプロイが原因の障害からの復旧」に絞りました。2024 年には、5つ目の指標「デプロイのやり直し率」を加えています。</li>
+    <li>このツールは、やり直し率を別には出しません。近い値として、取り消し・ホットフィックスの数を見ます。</li>
+  </ul>
+</section>
+
+<section id="how">
+  <h2>3. 仕組み</h2>
+  <div class="flow" role="img" aria-label="毎週月曜に dora.yml が動き、dora_metrics.py が GitHub の API から記録を読み、Summary と artifact に結果を出す">
+    <div class="box"><b>きっかけ</b>毎週月曜 9:17（日本時間）か、手動の実行</div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="box"><b>dora.yml</b>単体テストを流してから、集計を呼ぶ</div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="box"><b>dora_metrics.py</b>GitHub の REST API から、デプロイの実行、PR、コミット、Issue を読む</div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="box"><b>出力</b>Summary に表を出す。集計の JSON と素データを artifact に90日残す</div>
+  </div>
+  <p>集計に使う記録は、GitHub の上にあるものだけです。そのため、チームが PR を通し、取り消しやホットフィックスに目印を付けることが前提になります（<a href="#rules">5. 運用のルール</a>）。</p>
+</section>
+
+<section id="steps">
+  <h2>4. 導入の手順</h2>
+  <ol class="steps">
+
+    <li>
+      <h3>設定する値を決める</h3>
+      <p>リポジトリの <code>.github/workflows/</code> を開き、デプロイを行うワークフローのファイル名を確かめます。既定値のままでよい項目は、登録しません。</p>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>名前</th><th>種類</th><th>意味</th><th>既定値</th></tr></thead>
+        <tbody>
+          <tr><td><code>DORA_DEPLOY_WORKFLOW</code></td><td class="num">変数</td><td>デプロイのワークフローのファイル名</td><td><code>deploy.yml</code></td></tr>
+          <tr><td><code>DORA_DEPLOY_PATHS</code></td><td class="num">変数</td><td>デプロイを起こすパス（カンマ区切り）。デプロイの <code>on.push.paths</code> と同じにする</td><td>空（全コミット）</td></tr>
+          <tr><td><code>DORA_BRANCH</code></td><td class="num">変数</td><td>対象のブランチ</td><td>既定ブランチ</td></tr>
+          <tr><td><code>DORA_SINCE</code></td><td class="num">変数</td><td>集計の開始日（YYYY-MM-DD）</td><td>90日前</td></tr>
+          <tr><td><code>DORA_TOKEN</code></td><td class="num">シークレット</td><td>別のリポジトリの期間を比べるときのトークン。読み取りの権限だけを付ける</td><td>無し（<code>GITHUB_TOKEN</code> を使う）</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </li>
+
+    <li>
+      <h3>作業ブランチを作る</h3>
+      <div class="code"><div class="bar"><span class="path">ターミナル（導入先のリポジトリのルートで）</span><span class="tools"><button type="button" data-copy="cmd-branch">コピー</button></span></div><pre><code id="cmd-branch">git switch main
+git pull
+git switch -c feat/dora-metrics
+</code></pre></div>
+    </li>
+
+    <li>
+      <h3>ファイルを置く</h3>
+      <p>次の6つを、表のパスに置きます。方法は2つあり、どちらでも同じファイルが置かれます。</p>
+      <div class="scroll">
+      <table>
+        <thead><tr><th>パス</th><th>役割</th><th>必須か</th></tr></thead>
+        <tbody>
+          <tr><td><a href="#file-workflow"><code>.github/workflows/dora.yml</code></a></td><td>毎週の集計を動かすワークフロー</td><td>必須</td></tr>
+          <tr><td><a href="#file-metrics"><code>.github/dora/dora_metrics.py</code></a></td><td>集計のスクリプト</td><td>必須</td></tr>
+          <tr><td><a href="#file-test"><code>.github/dora/test_dora_metrics.py</code></a></td><td>集計の単体テスト。ワークフローが毎回流す</td><td>必須</td></tr>
+          <tr><td><a href="#file-pr"><code>.github/pull_request_template.md</code></a></td><td>PR の種別と戻す手順を書く欄</td><td>推奨</td></tr>
+          <tr><td><a href="#file-docs"><code>docs/dora-metrics.md</code></a></td><td>チーム向けの、測り方と読み方の説明</td><td>推奨</td></tr>
+          <tr><td><a href="#file-steering"><code>.kiro/steering/dora-metrics.md</code></a></td><td>記録の残し方のルール。Kiro のエージェントも従う</td><td>Kiro を使うとき</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <h4>方法1: 公開リポジトリから写す</h4>
+      <p><code>template/</code> の中身を、そのまま導入先のルートに写します。<code>-n</code> を付けるので、同じ名前のファイルが既にあれば上書きしません。そのときの終了コードは 1 になりますが、ほかのファイルは写されます。写した結果は <code>git status</code> で確かめます。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル（導入先のリポジトリのルートで）</span><span class="tools"><button type="button" data-copy="cmd-clone">コピー</button></span></div><pre><code id="cmd-clone">git clone --depth 1 https://github.com/leadlea/dora-metrics.git /tmp/dora-metrics
+cp -Rn /tmp/dora-metrics/template/. .
+git status --short
+</code></pre></div>
+      <h4>方法2: このページから1つずつ写す</h4>
+      <p>フォルダを作ってから、<a href="#files">11. ファイル一式</a>の「コピー」ボタンで1つずつ写します。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル（導入先のリポジトリのルートで）</span><span class="tools"><button type="button" data-copy="cmd-mkdir">コピー</button></span></div><pre><code id="cmd-mkdir">mkdir -p .github/workflows .github/dora docs .kiro/steering
+</code></pre></div>
+      <p class="note">PR のテンプレートが既にあるときは、上書きしません。「種別」の欄の、取り消しとホットフィックスの2行だけを足します。Kiro を使わないときは、<code>.kiro/</code> を置かなくてかまいません。</p>
+    </li>
+
+    <li>
+      <h3>手元で単体テストを流す</h3>
+      <p>合成データだけを使うので、トークンは要りません。最後の行に <code>OK</code> が出れば通っています。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル</span><span class="tools"><button type="button" data-copy="cmd-test">コピー</button></span></div><pre><code id="cmd-test">python3 .github/dora/test_dora_metrics.py
+</code></pre></div>
+    </li>
+
+    <li>
+      <h3>手元で実データを集計する（任意）</h3>
+      <p>マージの前に、設定が合っているかを確かめられます。<code>OWNER/REPO</code> と日付は、自分のものに直します。トークンは、画面に出さずに読み込みます。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル（GitHub CLI を使う場合）</span><span class="tools"><button type="button" data-copy="cmd-local-gh">コピー</button></span></div><pre><code id="cmd-local-gh">export GH_TOKEN="$(gh auth token)"
+python3 .github/dora/dora_metrics.py --repo OWNER/REPO --deploy-workflow deploy.yml --period "試し=2026-11-16..2026-12-14"
+unset GH_TOKEN
+</code></pre></div>
+      <div class="code"><div class="bar"><span class="path">ターミナル（GitHub CLI を使わない場合。入力は表示されない）</span><span class="tools"><button type="button" data-copy="cmd-local-pat">コピー</button></span></div><pre><code id="cmd-local-pat">read -rs GH_TOKEN
+export GH_TOKEN
+python3 .github/dora/dora_metrics.py --repo OWNER/REPO --deploy-workflow deploy.yml --period "試し=2026-11-16..2026-12-14"
+unset GH_TOKEN
+</code></pre></div>
+      <p>個人のトークンを使うときは、fine-grained personal access token を選び、対象のリポジトリだけに絞ります。権限は Actions、Contents、Issues、Pull requests の読み取りだけを付けます。</p>
+    </li>
+
+    <li>
+      <h3>リポジトリの変数を登録する</h3>
+      <p>画面では Settings、Secrets and variables、Actions、Variables の順に開きます。GitHub CLI なら、次のように登録します。値は手順1で決めたものに直します。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル（要るものだけを実行する）</span><span class="tools"><button type="button" data-copy="cmd-vars">コピー</button></span></div><pre><code id="cmd-vars">gh variable set DORA_DEPLOY_WORKFLOW --body "deploy.yml"
+gh variable set DORA_DEPLOY_PATHS --body "src,infra"
+gh variable set DORA_SINCE --body "2026-10-01"
+</code></pre></div>
+    </li>
+
+    <li>
+      <h3>PR を作ってマージする</h3>
+      <p>手動の実行と週ごとの実行は、ワークフローが既定ブランチに入ってから動きます。先にマージします。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル</span><span class="tools"><button type="button" data-copy="cmd-pr">コピー</button></span></div><pre><code id="cmd-pr">git add .github/workflows/dora.yml .github/dora/dora_metrics.py .github/dora/test_dora_metrics.py
+git add .github/pull_request_template.md docs/dora-metrics.md .kiro/steering/dora-metrics.md
+git commit -m "feat: DORA の指標を毎週集計するワークフローを追加する"
+git push -u origin feat/dora-metrics
+gh pr create --fill
+</code></pre></div>
+    </li>
+
+    <li>
+      <h3>手動で実行し、結果を確かめる</h3>
+      <p>画面では Actions、<code>dora</code>、Run workflow の順に押します。GitHub CLI なら次のとおりです。</p>
+      <div class="code"><div class="bar"><span class="path">ターミナル</span><span class="tools"><button type="button" data-copy="cmd-run">コピー</button></span></div><pre><code id="cmd-run">gh workflow run dora.yml
+gh run list --workflow dora.yml --limit 1
+</code></pre></div>
+      <h4>確かめること</h4>
+      <ul class="check">
+        <li>「単体テスト（合成データのみ）」の手順が成功している。</li>
+        <li>実行の Summary に表が出ている。デプロイがあった期間なら、デプロイ頻度が 0 ではない。</li>
+        <li>表の下の「デプロイのワークフロー」が、自分のファイル名になっている。</li>
+        <li>同じ画面の Artifacts に <code>dora-&lt;番号&gt;</code> がある。</li>
+        <li>翌週の月曜に、自動の実行が1件増えている。</li>
+      </ul>
+    </li>
+  </ol>
+</section>
+
+<section id="rules">
+  <h2>5. 運用のルール</h2>
+  <p>集計に使うのは、GitHub の記録だけです。次の3つを守らないと、指標が 0 や空欄になります。全文は <a href="#file-steering"><code>.kiro/steering/dora-metrics.md</code></a> にあります。</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>ルール</th><th>守らないと起きること</th></tr></thead>
+    <tbody>
+      <tr><td>変更は PR を通してマージする。既定ブランチへの直接 push は、文書の軽い修正に限る</td><td>PR の指標が 0 になる。直接コミットの割合が 100% のままになる</td></tr>
+      <tr><td>取り消しの PR はタイトルを <code>revert:</code> で始め、ホットフィックスは <code>hotfix</code> で始める。同じ名前のラベルも付ける</td><td>変更失敗率が 0% のままになり、復旧時間も出ない</td></tr>
+      <tr><td>失敗したデプロイの実行を消さず、再実行で上書きしない</td><td>参考の値（デプロイの失敗率）から失敗が消える</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>GitHub の Revert ボタンが作る PR は、タイトルが <code>Revert "…"</code> になるので、そのまま数えられます。Kiro を使わないチームは、同じ内容を <code>CONTRIBUTING.md</code> か <code>AGENTS.md</code> に書きます。</p>
+  <p class="note">指標は、チームの流れのどこで止まっているかを見つけるために使います。個人の評価には使いません。評価に使うと、PR を細かく割るなど、数字だけを良くする動きが起きます。</p>
+</section>
+
+<section id="read">
+  <h2>6. 結果の読み方</h2>
+  <p>見る場所は、Actions、<code>dora</code>、各実行の Summary です。</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>指標</th><th>良い方向</th><th>悪くなっているサイン</th></tr></thead>
+    <tbody>
+      <tr><td>デプロイ頻度</td><td>増える</td><td>0 回の週が数週続く（変更が溜まっている）</td></tr>
+      <tr><td>リードタイム</td><td>短くなる</td><td>p90 だけが伸びる（一部の変更が止まっている）</td></tr>
+      <tr><td>変更失敗率</td><td>下がる</td><td>2週続けて上がる</td></tr>
+      <tr><td>復旧時間</td><td>短くなる</td><td>取り消し・ホットフィックスの PR が長く開いたままになる</td></tr>
+      <tr><td>マージまでの時間、最初のレビューまでの時間</td><td>短くなる</td><td>レビューを待つ時間が2営業日を超える</td></tr>
+      <tr><td>直接コミットの割合</td><td>下がる</td><td>100% のまま変わらない</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>見る順番</h3>
+  <ol>
+    <li>件数（n）を見る。n が 5 未満の中央値は、参考にとどめる。</li>
+    <li>変更失敗率と復旧時間を見る。これは安定性の指標である。</li>
+    <li>デプロイ頻度とリードタイムを見る。速さが上がったときに、失敗率も上がっていないかを確かめる。</li>
+  </ol>
+</section>
+
+<section id="compare">
+  <h2>7. 前後を比べる</h2>
+  <p>手動で実行するときに、<code>baseline</code> に比べたい期間を入れます。表に、その期間の列が加わります。</p>
+  <div class="code"><div class="bar"><span class="path">ターミナル（同じリポジトリの過去の期間と比べる）</span><span class="tools"><button type="button" data-copy="cmd-baseline">コピー</button></span></div><pre><code id="cmd-baseline">gh workflow run dora.yml -f since=2026-10-01 -f baseline="導入前=2026-04-01..2026-09-30"
+</code></pre></div>
+  <ul>
+    <li>別のリポジトリの期間は、<code>導入前=OWNER/REPO:2026-04-01..2026-09-30</code> と書きます。</li>
+    <li>別のリポジトリを読むには、シークレット <code>DORA_TOKEN</code> に、そのリポジトリを読めるトークンを登録します。<code>GITHUB_TOKEN</code> は、自分のリポジトリしか読めません。</li>
+    <li>導入前の記録が無いときは、導入後の月ごとの推移で変化を見ます。</li>
+  </ul>
+</section>
+
+<section id="limits">
+  <h2>8. 限界</h2>
+  <ul>
+    <li>リードタイムは近似です。コミットの時刻の後で最初に成功したデプロイを、そのコミットのデプロイとみなします。コミットの祖先関係は見ません。</li>
+    <li>デプロイの完了時刻には、実行の <code>updated_at</code> を使います。この値は、完了した後に変わることがあります。そのため、開始から6時間を超えるときは、ジョブの記録から完了時刻を取り直します。取り直せないときは、開始時刻で代えます。</li>
+    <li>変更失敗率と復旧時間は、PR の目印だけから数えます。目印の無い失敗は数えられません。</li>
+    <li>復旧時間は、手当ての PR を作った時刻から数えます。障害に気づくまでの時間は含みません。</li>
+    <li>タグや release で動くデプロイは、ブランチで絞り込むと数えられません。この場合は、デプロイを既定ブランチへの push で動かすか、スクリプトを直します。</li>
+    <li>デプロイが月に数回の期間は、中央値のばらつきが大きくなります。表には n を併記しています。</li>
+    <li>期間の日付は UTC で区切ります。</li>
+    <li><code>GITHUB_TOKEN</code> で API を呼べるのは、1つのリポジトリにつき1時間に1,000回までです（GitHub Enterprise Cloud では15,000回）。補助の問い合わせは、種類ごとに300件までにしています。対象は、PR のレビュー、コミットと PR の対応、実行の完了時刻の3つです。</li>
+  </ul>
+</section>
+
+<section id="trouble">
+  <h2>9. うまく動かないとき</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>症状</th><th>原因</th><th>直し方</th></tr></thead>
+    <tbody>
+      <tr><td><code>GitHub API エラー 404</code> で、URL が <code>/actions/workflows/…/runs</code></td><td>デプロイのワークフローのファイル名が違う</td><td>変数 <code>DORA_DEPLOY_WORKFLOW</code> を、<code>.github/workflows/</code> にあるファイル名に直す</td></tr>
+      <tr><td><code>GitHub API エラー 403</code> で、<code>Resource not accessible by integration</code></td><td>トークンの権限が足りない</td><td><code>dora.yml</code> の <code>permissions</code> が4つとも <code>read</code> かを確かめる。組織の設定で Actions の権限が絞られていないかを確かめる</td></tr>
+      <tr><td>403 か 429 で、<code>rate limit</code> と出る</td><td>API の回数制限に達した</td><td>期間を短くする。<code>--max-lookups</code> を下げる。<code>DORA_TOKEN</code> に GitHub App のトークンを登録する</td></tr>
+      <tr><td>デプロイ頻度がいつも 0</td><td>ブランチが違う。または、デプロイがタグや release で動いている</td><td>変数 <code>DORA_BRANCH</code> を確かめる。タグで動く場合は「8. 限界」を見る</td></tr>
+      <tr><td>PR の指標がいつも 0</td><td>PR を使わずに直接 push している</td><td>「5. 運用のルール」の1つ目を始める</td></tr>
+      <tr><td>変更失敗率がいつも 0%</td><td>取り消し・ホットフィックスに目印が付いていない</td><td>「5. 運用のルール」の2つ目を始める</td></tr>
+      <tr><td>週ごとの実行が始まらない</td><td>ワークフローが既定ブランチに無い。公開リポジトリで60日間動きが無く、スケジュールが止まった</td><td>既定ブランチにマージする。Actions の画面で <code>dora</code> を開き、有効に戻す</td></tr>
+      <tr><td>実行が月曜 9:17 より遅れる</td><td>GitHub が混んでいると、スケジュールの実行は遅れる</td><td>そのまま待つ。急ぐときは手動で実行する</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="rollback">
+  <h2>10. 元に戻す</h2>
+  <p>集計は読み取りだけなので、止めても、リポジトリのデータは変わりません。artifact は90日で消えます。</p>
+  <div class="code"><div class="bar"><span class="path">ターミナル（一時的に止める）</span><span class="tools"><button type="button" data-copy="cmd-disable">コピー</button></span></div><pre><code id="cmd-disable">gh workflow disable dora.yml
+</code></pre></div>
+  <p>完全に外すときは、導入の PR を GitHub の Revert ボタンで取り消します。変数は、Settings の Variables の画面で消します。</p>
+</section>
+
+<section id="files">
+  <h2>11. ファイル一式</h2>
+  <p>どれも、リポジトリのルートから見たパスに置きます。長いファイルは途中までしか表示しませんが、「コピー」では全体を写します。</p>
+
+  <div class="filehead" id="file-workflow"><h3>.github/workflows/dora.yml</h3><span class="tag">必須</span><span class="tag opt">{{LINES:.github/workflows/dora.yml}} 行</span></div>
+  <p>毎週月曜と手動で、単体テストと集計を流します。<code>env</code> の3行が、リポジトリの変数を読む場所です。</p>
+  <div class="code file"><div class="bar"><span class="path">.github/workflows/dora.yml</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-workflow">コピー</button></span></div><pre><code id="f-workflow">{{FILE:.github/workflows/dora.yml}}</code></pre></div>
+
+  <div class="filehead" id="file-metrics"><h3>.github/dora/dora_metrics.py</h3><span class="tag">必須</span><span class="tag opt">{{LINES:.github/dora/dora_metrics.py}} 行</span></div>
+  <p>GitHub の REST API から記録を読み、指標を計算して、Markdown と JSON に書き出します。</p>
+  <div class="code file"><div class="bar"><span class="path">.github/dora/dora_metrics.py</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-metrics">コピー</button></span></div><pre><code id="f-metrics">{{FILE:.github/dora/dora_metrics.py}}</code></pre></div>
+
+  <div class="filehead" id="file-test"><h3>.github/dora/test_dora_metrics.py</h3><span class="tag">必須</span><span class="tag opt">{{LINES:.github/dora/test_dora_metrics.py}} 行</span></div>
+  <p>計算、API の再試行、データの集め方を、合成データで確かめます。GitHub の API は呼びません。</p>
+  <div class="code file"><div class="bar"><span class="path">.github/dora/test_dora_metrics.py</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-test">コピー</button></span></div><pre><code id="f-test">{{FILE:.github/dora/test_dora_metrics.py}}</code></pre></div>
+
+  <div class="filehead" id="file-pr"><h3>.github/pull_request_template.md</h3><span class="tag">推奨</span><span class="tag opt">{{LINES:.github/pull_request_template.md}} 行</span></div>
+  <p>PR を作るときに、種別と戻す手順を書く欄が出ます。</p>
+  <div class="code file"><div class="bar"><span class="path">.github/pull_request_template.md</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-pr">コピー</button></span></div><pre><code id="f-pr">{{FILE:.github/pull_request_template.md}}</code></pre></div>
+
+  <div class="filehead" id="file-docs"><h3>docs/dora-metrics.md</h3><span class="tag">推奨</span><span class="tag opt">{{LINES:docs/dora-metrics.md}} 行</span></div>
+  <p>チームの人が、指標の意味と読み方を確かめるための説明です。</p>
+  <div class="code file"><div class="bar"><span class="path">docs/dora-metrics.md</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-docs">コピー</button></span></div><pre><code id="f-docs">{{FILE:docs/dora-metrics.md}}</code></pre></div>
+
+  <div class="filehead" id="file-steering"><h3>.kiro/steering/dora-metrics.md</h3><span class="tag opt">Kiro を使うとき</span><span class="tag opt">{{LINES:.kiro/steering/dora-metrics.md}} 行</span></div>
+  <p>Kiro は、このフォルダのファイルを毎回読み込みます。エージェントがブランチや PR を作るときも、このルールに従います。</p>
+  <div class="code file"><div class="bar"><span class="path">.kiro/steering/dora-metrics.md</span><span class="tools"><button type="button" data-toggle>全部を表示</button><button type="button" data-copy="f-steering">コピー</button></span></div><pre><code id="f-steering">{{FILE:.kiro/steering/dora-metrics.md}}</code></pre></div>
+</section>
+
+<section id="sources">
+  <h2>12. 出典</h2>
+  <ul>
+    <li>DORA, <a href="https://dora.dev/guides/dora-metrics-four-keys/">DORA’s software delivery performance metrics</a>（指標の定義。2026-12-14 確認）</li>
+    <li>DORA, <a href="https://dora.dev/insights/dora-metrics-history/">A history of DORA’s software delivery metrics</a>（2023 年の復旧時間の見直しと、2024 年の5つ目の指標。2026-12-14 確認）</li>
+    <li>GitHub Docs, <a href="https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api">Rate limits for the REST API</a>（<code>GITHUB_TOKEN</code> の回数制限。2026-12-14 確認）</li>
+    <li>GitHub Docs, <a href="https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows">Disabling and enabling a workflow</a>（公開リポジトリで60日後にスケジュールが止まる件と、<code>gh workflow disable</code>。2026-12-14 確認）</li>
+    <li>actions/checkout、actions/setup-python、actions/upload-artifact の各リリース（このページでは、どれも v7 系を使う。2026-12-14 確認）</li>
+  </ul>
+</section>
+
+</main>
+</div>
+
+<footer>
+  <p>作成: 福原玄・2026-12-14 版・MIT License。指標の定義は DORA の公開資料を要約したもので、訳は作成者による。</p>
+</footer>
+
+<div class="sr" aria-live="polite" id="live"></div>
+
+<script>
+(function () {
+  var live = document.getElementById('live');
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  document.querySelectorAll('button[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById(btn.getAttribute('data-copy'));
+      copyText(el.textContent).then(function (ok) {
+        var label = ok ? 'コピーしました' : 'コピーできませんでした';
+        btn.textContent = label;
+        btn.classList.toggle('done', ok);
+        live.textContent = label;
+        setTimeout(function () { btn.textContent = 'コピー'; btn.classList.remove('done'); }, 2000);
+      });
+    });
+  });
+
+  document.querySelectorAll('button[data-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var box = btn.closest('.code');
+      var open = box.classList.toggle('open');
+      btn.textContent = open ? '短く表示' : '全部を表示';
+    });
+  });
+})();
+</script>
+</body>
+</html>
