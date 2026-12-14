@@ -10,6 +10,8 @@ GitHub の記録から、DORA の4指標と PR の回数を毎週集計する仕
 
 導入手順の全体は `runbook.html` にあります。取得してから、ブラウザで開いてください。各ファイルとコマンドに「コピー」ボタンが付いています。
 
+解説記事（Qiita）: [DORA の4指標を GitHub Actions だけで毎週集める](https://qiita.com/mjof8673/items/d16a8281ce63baba11a4)
+
 ## 中身
 
 | パス | 役割 |
